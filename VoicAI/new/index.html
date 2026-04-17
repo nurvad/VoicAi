@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VoicePlan AI</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app" class="container">
+        <div id="processing-overlay">
+            <div class="loader"></div>
+            <h2 id="proc-status">Анализирую мысль...</h2>
+            <p style="color:var(--text-muted); margin-top:8px;">ИИ формирует план</p>
+        </div>
+
+        <div id="autocomplete-modal" class="modal-overlay">
+            <div class="modal">
+                <h3>✅ Все покупки выполнены!</h3>
+                <p id="modal-text">Все товары из задачи куплены. Закрыть задачу автоматически?</p>
+                <div class="modal-buttons">
+                    <button class="modal-btn secondary" onclick="closeModal()">Отмена</button>
+                    <button class="modal-btn primary" onclick="confirmAutoComplete()">Закрыть задачу</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MAIN VIEW -->
+        <div id="view-main" class="view active">
+            <div class="header">
+                <h1>VoicePlan AI</h1>
+                <button class="icon-btn" onclick="router.go('shopping-list')">🛒</button>
+            </div>
+            
+            <div class="hero">
+                <button class="ptt-btn" id="ptt-btn">🎙️</button>
+                <p>Нажмите и говорите, или введите текст</p>
+                <div class="manual-input">
+                    <input type="text" id="text-input" placeholder="Что нужно сделать?">
+                    <button class="icon-btn" onclick="handleInput()" style="width:auto; padding:0 16px; background:var(--success);">Go</button>
+                </div>
+            </div>
+
+            <div class="progress-container">
+                <div class="progress-header">
+                    <span>Общий прогресс</span>
+                    <span id="progress-text">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div id="shopping-banner" class="shopping-card" onclick="router.go('shopping-list')" style="display:none;">
+                <div class="info">
+                    <b>Список покупок</b>
+                    <span id="shop-count">0 позиций</span>
+                </div>
+                <div style="font-size:24px;">🛒</div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card tasks" onclick="router.go('all-tasks')">
+                    Задачи
+                    <b id="count-tasks">0</b>
+                </div>
+                <div class="stat-card projects" onclick="router.go('projects')">
+                    Проекты
+                    <b id="count-projects">0</b>
+                </div>
+                <div class="stat-card ideas" onclick="router.go('ideas')">
+                    Идеи
+                    <b id="count-ideas">0</b>
+                </div>
+                <div class="stat-card shopping" onclick="router.go('shopping')">
+                    Покупки
+                    <b id="count-shopping">0</b>
+                </div>
+            </div>
+
+            <div class="section-header">
+                <div class="section-title">Последние</div>
+                <span class="back-link" onclick="router.go('all-tasks')">Все →</span>
+            </div>
+            <ul class="task-list" id="recent-list"></ul>
+        </div>
+
+        <!-- ALL TASKS VIEW -->
+        <div id="view-all-tasks" class="view">
+            <div class="section-header">
+                <div class="section-title">Все задачи</div>
+                <span class="back-link" onclick="router.go('main')">← На главную</span>
+            </div>
+            <div class="view-tabs">
+                <button class="view-tab active" onclick="setAllTasksFilter('active')">Активные</button>
+                <button class="view-tab" onclick="setAllTasksFilter('completed')">Завершенные</button>
+                <button class="view-tab" onclick="setAllTasksFilter('all')">Все</button>
+            </div>
+            <ul class="task-list" id="list-all-tasks"></ul>
+        </div>
+
+        <!-- CATEGORY FILTERED VIEWS -->
+        <div id="view-tasks" class="view">
+            <div class="section-header">
+                <div class="section-title">Задачи</div>
+                <span class="back-link" onclick="router.go('main')">← На главную</span>
+            </div>
+            <ul class="task-list" id="list-tasks"></ul>
+        </div>
+
+        <div id="view-projects" class="view">
+            <div class="section-header">
+                <div class="section-title">Проекты</div>
+                <span class="back-link" onclick="router.go('main')">← На главную</span>
+            </div>
+            <ul class="task-list" id="list-projects"></ul>
+        </div>
+
+        <div id="view-ideas" class="view">
+            <div class="section-header">
+                <div class="section-title">Идеи</div>
+                <span class="back-link" onclick="router.go('main')">← На главную</span>
+            </div>
+            <ul class="task-list" id="list-ideas"></ul>
+        </div>
+
+        <div id="view-shopping" class="view">
+            <div class="section-header">
+                <div class="section-title">Покупки (задачи)</div>
+                <span class="back-link" onclick="router.go('main')">← На главную</span>
+            </div>
+            <ul class="task-list" id="list-shopping"></ul>
+        </div>
+
+        <!-- DETAILS VIEW -->
+        <div id="view-details" class="view">
+            <div class="header">
+                <button class="icon-btn" onclick="router.go('main')">←</button>
+                <h2 id="det-title">Детали</h2>
+                <button class="icon-btn" onclick="deleteCurrentRecord()" style="color:var(--danger);">🗑️</button>
+            </div>
+            
+            <div class="edit-section">
+                <label>Исходный запрос (можно редактировать):</label>
+                <textarea id="edit-original-input"></textarea>
+                <div class="edit-actions">
+                    <button class="modal-btn primary" onclick="saveEditedInput()" style="flex:2;">💾 Сохранить изменения</button>
+                    <button class="modal-btn secondary" onclick="forceCloseTask()" style="flex:1;">✓ Закрыть задачу</button>
+                </div>
+            </div>
+
+            <div class="chat-container" id="det-chat"></div>
+            
+            <div class="section-title">Финальный план</div>
+            <div id="det-plan" class="plan-section"></div>
+            
+            <div class="section-title">Необходимое</div>
+            <div id="det-materials"></div>
+            
+            <div class="history-section" style="margin-top: 24px;">
+                <div class="history-header" onclick="toggleHistory()">
+                    <h3>📋 История изменений</h3>
+                    <span class="history-toggle" id="history-toggle">▼</span>
+                </div>
+                <div class="history-content" id="history-content">
+                    <div id="change-history"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SHOPPING LIST VIEW -->
+        <div id="view-shopping-list" class="view">
+            <div class="header">
+                <button class="icon-btn" onclick="router.go('main')">←</button>
+                <h2>Список покупок</h2>
+                <button class="icon-btn" onclick="clearBought()" style="font-size:12px; width:auto; padding:0 10px;" id="clear-bought-btn" title="Очистить купленные">🗑️</button>
+            </div>
+            <div class="shopping-tabs">
+                <button class="shop-tab active" onclick="setShopTab('active')">
+                    Активные <span class="badge" id="tab-active-count">0</span>
+                </button>
+                <button class="shop-tab" onclick="setShopTab('bought')">
+                    Купленные <span class="badge" id="tab-bought-count">0</span>
+                </button>
+            </div>
+            <div id="shop-list" style="margin-top:8px;"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
