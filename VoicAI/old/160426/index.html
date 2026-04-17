@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Голосовой ввод и управление задачами">
+  <title>Голосовой ввод задачи | TaskVoice</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="voice-screen" aria-labelledby="voice-title">
+    <header class="voice-screen__header">
+      <h1 id="voice-title" class="header__title">TaskVoice</h1>
+      <div class="header__actions">
+        <a href="tasks.html" class="header__action-link" aria-label="Перейти к списку задач">
+          <span aria-hidden="true">📋</span>
+        </a>
+      </div>
+    </header>
+
+    <section class="voice-screen__main">
+      <div class="voice-area">
+        <button class="voice-area__btn mic-state--waiting" aria-label="Начать/остановить запись" type="button">
+          <svg class="voice-area__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+            <line x1="12" y1="19" x2="12" y2="23"></line>
+            <line x1="8" y1="23" x2="16" y2="23"></line>
+          </svg>
+          <span class="voice-area__ring" aria-hidden="true"></span>
+        </button>
+        <div class="voice-area__status" aria-live="polite">Нажмите для записи</div>
+        <div id="timer-display" class="voice-area__timer" aria-label="Таймер записи">00:00</div>
+      </div>
+
+      <section class="transcription-preview">
+        <div class="transcription-preview__header">
+          <h2 class="transcription-preview__title">Распознанный текст</h2>
+          <button type="button" id="cancel-edit-btn" class="transcription-preview__edit" aria-label="Очистить текст">🗑️</button>
+        </div>
+        <textarea id="transcription-text" class="transcription-preview__content" placeholder="Текст появится здесь или введите вручную..." rows="4" aria-describedby="transcription-meta"></textarea>
+        <div id="transcription-meta" class="transcription-preview__meta" aria-live="polite">Готов к записи</div>
+      </section>
+
+      <section class="task-preview" aria-label="Предпросмотр задачи">
+        <div class="task-preview__field">
+          <div class="task-preview__label">Заголовок</div>
+          <p id="task-title" class="task-preview__value">—</p>
+        </div>
+        <div class="task-preview__field">
+          <div class="task-preview__label">Дедлайн</div>
+          <p id="task-deadline" class="task-preview__value">—</p>
+        </div>
+        <div class="task-preview__field">
+          <div class="task-preview__label">Приоритет</div>
+          <span id="task-priority-badge" class="badge">—</span>
+        </div>
+        <div class="task-preview__field">
+          <div class="task-preview__label">Исполнитель</div>
+          <p id="task-assignee" class="task-preview__value">—</p>
+        </div>
+        <div class="task-preview__field task-preview__field--full">
+          <div class="task-preview__label">Теги</div>
+          <div id="task-tags" class="tags" role="list" aria-label="Список тегов"></div>
+        </div>
+      </section>
+    </section>
+
+    <footer class="voice-screen__footer">
+      <button type="button" id="cancel-edit-btn" class="btn btn--secondary">Отмена</button>
+      <button type="button" id="save-task-btn" class="btn btn--primary">Сохранить задачу</button>
+    </footer>
+  </main>
+</body>
+</html>
