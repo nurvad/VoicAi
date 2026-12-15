@@ -105,3 +105,13 @@
 
 ### Дефекты (не блокеры)
 - wrapper только properties без gradlew/gradle-wrapper.jar (CI ставит Gradle 8.9 через setup-gradle); allowBackup=true по умолчанию; тема `@android:style` вместо своей; proguard пуст; в .gitignore android-папки записи про токен избыточны; в run/log.md артефакт назван app-debug.apk вместо app-debug-apk.
+
+---
+
+## Проход #14 (15.12.2026) — задача #8 (доменная модель + правила меток + тесты), ревью
+
+**Вердикт: OK.** ThoughtType/ThoughtState/LabelSource/LabelProposal соответствуют §5; `classify()` воспроизводит прототип (trim+lowercase, префикс `^(идея|мысль)` → IDEA, вхождение `молоко|хлеб|продукт|список` → LIST, иначе TASK, confidence = 76 + (len*7)%17, пустая строка → TASK/76, FACT правилами не ставится). 9 юнит-тестов покрывают IDEA/LIST/TASK, точные confidence, пустую/пробельную строку, диапазон 0..100. JUnit только `testImplementation`; workflow: Run unit tests + upload-artifact test-results + permissions/timeout; манифест без сетевых разрешений; scope creep нет.
+
+### Дефекты (не блокеры)
+- `LabelingRules.kt:15` пустая строка возвращает TASK/76 (в прототипе пустая запись не сохраняется) — осознанное отклонение по ТЗ.
+- `LabelProposal.kt:5` `confidence` не валидируется в data class (сейчас безопасно, правила дают 76..92).
