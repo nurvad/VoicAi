@@ -7,6 +7,17 @@
     <string name="inbox_save">Сохранить локально</string>
     <string name="inbox_empty">Пока пусто. Захватите первую мысль.</string>
     <string name="inbox_saved_caption">сохранено локально</string>
+    <string name="inbox_error_save">Не удалось сохранить. Попробуйте ещё раз.</string>
+    <string name="inbox_error_load">Не удалось загрузить записи.</string>
+    <string name="inbox_retry">Повторить</string>
+    <string name="recording_confirm">Подтвердить текст</string>
+    <string name="recording_confirmed_badge">Подтверждено</string>
+    <string name="confirm_title">Подтвердить текст</string>
+    <string name="confirm_lock">🔒</string>
+    <string name="confirm_warning">Запись будет удалена. Это точка невозврата</string>
+    <string name="confirm_button">Подтвердить</string>
+    <string name="confirm_cancel">Отмена</string>
+    <string name="inbox_delete">Удалить</string>
     <string name="label_task">Задача</string>
     <string name="label_idea">Идея</string>
     <string name="label_fact">Факт</string>

@@ -13,17 +13,19 @@ fun Recording.toEntity(): RecordingEntity = RecordingEntity(
     confidence = label.confidence,
     source = label.source.name,
     createdAt = createdAt,
-    retention = retention.name
+    retention = retention.name,
+    confirmed = confirmed
 )
 
 fun RecordingEntity.toDomain(): Recording = Recording(
     id = id,
     text = text,
     label = LabelProposal(
-        type = ThoughtType.valueOf(type),
+        type = ThoughtType.entries.firstOrNull { it.name == type } ?: ThoughtType.TASK,
         confidence = confidence,
-        source = LabelSource.valueOf(source)
+        source = LabelSource.entries.firstOrNull { it.name == source } ?: LabelSource.RULES
     ),
     createdAt = createdAt,
-    retention = Retention.valueOf(retention)
+    retention = Retention.entries.firstOrNull { it.name == retention } ?: Retention.UNTIL_CONFIRMED,
+    confirmed = confirmed
 )

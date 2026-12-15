@@ -21,4 +21,20 @@ class RoomInboxRepository(
     override suspend fun all(): List<Recording> = withContext(ioDispatcher) {
         dao.getAll().map { it.toDomain() }
     }
+
+    override suspend fun getById(id: String): Recording? = withContext(ioDispatcher) {
+        dao.getById(id)?.toDomain()
+    }
+
+    override suspend fun confirm(id: String) {
+        withContext(ioDispatcher) {
+            dao.updateConfirmed(id, true)
+        }
+    }
+
+    override suspend fun delete(id: String) {
+        withContext(ioDispatcher) {
+            dao.deleteById(id)
+        }
+    }
 }
