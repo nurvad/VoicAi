@@ -60,4 +60,6 @@ dependencies {
     ksp(libs.room.compiler)
 
     debugImplementation(libs.androidx.ui.tooling)
+
+    testImplementation(libs.junit)
 }
