@@ -91,3 +91,17 @@
 - Проход #10: **CHANGES** (блокеров нет). Концепт и plan.md переведены на text-first корректно (В-30…В-32, запись в Приложении Б), но прототип в основном сценарии объявлял аудио: `addRec` ставил `audio:true`, показывался плеер, тексты «Аудио будет удалено», удаление блокировалось по `audio`.
 - Проход #11: **OK**. Блокер закрыт: `addRec` и демо-записи `audio:false`, плеер не рендерится, тексты подтверждения/удаления про запись/оригинал, гвард `!r.confirmed` сохранён. «Ввести текстом» — основная кнопка, голос — вторичная макетная ссылка. Метрика «захвачено», `PROJECT.md §3`, пометки «снято В-30/В-31», заголовок Приложения В, Приложение Г, plan.md — в порядке. GigaAM/sherpa/Vosk в обоих файлах только как снято/будущий трек/история.
 - Остались мелкие дефекты (не блокеры): мёртвый CSS плеера и обработчик `play`; всегда-истинная ветка тернарника в подписи подтверждённой записи; клик по макетной ссылке «Голос» всё ещё добавляет запись из pool (лучше показать поясняющий лист); в Приложении Б/В без пометки «снято» исторические пункты про GigaAM.
+
+---
+
+## Проход #13 (15.12.2026) — задача #7 (скелет Android + CI), ревью
+
+**Вердикт: OK.** Каркас и CI в объёме задачи #7, ограничения PROJECT.md §3 не нарушены.
+- Все файлы на месте: settings.gradle.kts, build.gradle.kts, gradle.properties, gradle/libs.versions.toml, wrapper properties, app/build.gradle.kts, proguard, AndroidManifest.xml, strings.xml (русские строки), MainActivity.kt (Compose: «VoicePlan», «Офлайн-ядро. Захват текстом.»), .github/workflows/android.yml, .gitignore.
+- Версии согласованы: AGP 8.7.3 ↔ Gradle 8.9 ↔ JDK 17 ↔ compileSdk/targetSdk 35; Kotlin 2.0.21 ↔ Compose plugin 2.0.21 ↔ KSP 2.0.21-1.0.28; Compose BOM 2024.12.01, Hilt 2.52, Room 2.6.1, minSdk 26.
+- AndroidManifest: нет ни одного `<uses-permission>` (в т.ч. INTERNET), только MainActivity launcher; сторонних ASR/облачных SDK нет.
+- Workflow: push main + workflow_dispatch, checkout@v4, setup-java temurin 17, setup-gradle 8.9, assembleDebug, upload-artifact app-debug.apk; секретов нет.
+- Токена в репозитории нет; существующие PROJECT.md, концепт, прототип, run/* на месте; scope creep нет.
+
+### Дефекты (не блокеры)
+- wrapper только properties без gradlew/gradle-wrapper.jar (CI ставит Gradle 8.9 через setup-gradle); allowBackup=true по умолчанию; тема `@android:style` вместо своей; proguard пуст; в .gitignore android-папки записи про токен избыточны; в run/log.md артефакт назван app-debug.apk вместо app-debug-apk.

@@ -65,3 +65,17 @@
 - Гвард подтверждения: «Подтвердить текст» неактивна, «2 ссылки на запись. Сначала примите или отклоните предложения»; после отклонения предложений — экран «Подтвердить текст?», текст «Подтверждение удалит запись/оригинал; текст станет первичным источником…».
 - Неделя: «Захвачено 13 …», подпись «14–20 декабря».
 - Поиск по странице: `GigaAM|sherpa|Vosk` — 0 совпадений.
+
+## Проход #10 (15.12.2026) — задача #7, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Последний run на main: `49550051136` («Android CI», push, `completed/success`, head `123a90ea44c093c161cbe2bbf99e19d26b52958e`), https://github.com/nurvad/VoicAi/actions/runs/49550051136 . Предыдущие: 49549626924 success, 49548614353 success (первая сборка скелета), 49548415465 failure (ранняя попытка с setup-android@v3, исправлена).
+- Jobs run 49550051136: job `build` success; шаги «Build debug APK» и «Upload debug APK» — success.
+- Артефакт `app-debug-apk`, id `16883956617`, 9 435 679 байт, `expired=false`, создан 2026-12-15T13:23:35Z.
+- Артефакт скачан (HTTP 200), распакован: внутри `app-debug.apk` 9 839 018 байт, ZIP (130 записей): AndroidManifest.xml, resources.arsc, classes.dex (18 МБ), classes2-4.dex; блок подписи `APK Sig Block 42` присутствует; SHA-256 `778FAAD0911F911EE0CC323599DA1037C41C9563086DEA54DA627E6FE5716F79`.
+- `.github/workflows/android.yml` (617 байт): ubuntu-latest, checkout@v4, setup-java@v4 temurin 17, setup-gradle@v4 Gradle 8.9, `gradle :app:assembleDebug --no-daemon`, upload-artifact `app-debug-apk`; секретов нет.
+- Дерево main: `.github-token.txt` отсутствует; 40 записей, секретов нет.
+
+### Ограничения
+- APK не устанавливался на устройство/эмулятор (нет SDK/эмулятора в стенде); бинарный AndroidManifest не разбирался (нет aapt/apktool).
+- Замечания по гигиене CI: нет блока `permissions` и `timeout-minutes`.
