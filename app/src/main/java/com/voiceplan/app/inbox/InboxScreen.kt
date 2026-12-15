@@ -15,13 +15,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voiceplan.app.R
+import com.voiceplan.app.domain.ConfirmBlockReason
+import com.voiceplan.app.domain.DeleteBlockReason
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
 import com.voiceplan.app.domain.ThoughtType
@@ -55,6 +59,13 @@ fun InboxScreen(viewModel: InboxViewModel) {
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+        if (state.error == InboxViewModel.UiError.ACTION_FAILED) {
+            Text(
+                text = stringResource(R.string.inbox_error_action),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
         if (state.error == InboxViewModel.UiError.LOAD_FAILED) {
             Text(
                 text = stringResource(R.string.inbox_error_load),
@@ -81,14 +92,25 @@ fun InboxScreen(viewModel: InboxViewModel) {
                     .weight(1f)
             ) {
                 items(state.records, key = { it.id }) { record ->
-                    RecordingCard(record, onConfirmClick = viewModel::requestConfirm)
+                    RecordingCard(
+                        record = record,
+                        onConfirmClick = viewModel::requestConfirm,
+                        onDeleteClick = viewModel::requestConfirm
+                    )
                 }
             }
         }
     }
-    if (state.selectedConfirmId != null) {
+    val selected = state.records.firstOrNull { it.id == state.selectedConfirmId }
+    if (state.selectedConfirmId != null && selected == null) {
+        LaunchedEffect(state.selectedConfirmId) {
+            viewModel.dismissConfirm()
+        }
+    }
+    if (selected != null) {
         ConfirmDialog(
-            state = state,
+            recording = selected,
+            openLinks = state.selectedOpenLinks,
             onConfirm = viewModel::confirm,
             onDelete = viewModel::delete,
             onDismiss = viewModel::dismissConfirm
@@ -98,14 +120,14 @@ fun InboxScreen(viewModel: InboxViewModel) {
 
 @Composable
 private fun ConfirmDialog(
-    state: InboxViewModel.UiState,
+    recording: Recording,
+    openLinks: Int,
     onConfirm: (String) -> Unit,
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val recording = state.records.firstOrNull { it.id == state.selectedConfirmId } ?: return
-    val confirmReason = RecordingLifecycle.confirmBlockReason(state.selectedOpenLinks)
-    val deleteReason = RecordingLifecycle.deleteBlockReason(recording, state.selectedOpenLinks)
+    val confirmReason = RecordingLifecycle.confirmBlockReason(openLinks)
+    val deleteReason = RecordingLifecycle.deleteBlockReason(recording, openLinks)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.confirm_title)) },
@@ -119,37 +141,52 @@ private fun ConfirmDialog(
                     text = stringResource(R.string.confirm_warning),
                     modifier = Modifier.padding(top = 8.dp)
                 )
-                if (confirmReason != null) {
+                if (!recording.confirmed && confirmReason != null) {
                     Text(
-                        text = confirmReason,
+                        text = confirmBlockText(confirmReason),
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
                 if (deleteReason != null) {
                     Text(
-                        text = deleteReason,
-                        color = MaterialTheme.colorScheme.error,
+                        text = deleteBlockText(deleteReason),
+                        color = if (deleteReason is DeleteBlockReason.OpenLinks) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onConfirm(recording.id) },
-                enabled = confirmReason == null
-            ) {
-                Text(stringResource(R.string.confirm_button))
-            }
-        },
-        dismissButton = {
-            Row {
+            if (recording.confirmed) {
                 Button(
                     onClick = { onDelete(recording.id) },
                     enabled = deleteReason == null
                 ) {
                     Text(stringResource(R.string.inbox_delete))
+                }
+            } else {
+                Button(
+                    onClick = { onConfirm(recording.id) },
+                    enabled = confirmReason == null
+                ) {
+                    Text(stringResource(R.string.confirm_button))
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!recording.confirmed) {
+                    Button(
+                        onClick = { onDelete(recording.id) },
+                        enabled = deleteReason == null
+                    ) {
+                        Text(stringResource(R.string.inbox_delete))
+                    }
                 }
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.confirm_cancel))
@@ -160,7 +197,30 @@ private fun ConfirmDialog(
 }
 
 @Composable
-private fun RecordingCard(record: Recording, onConfirmClick: (String) -> Unit) {
+private fun confirmBlockText(reason: ConfirmBlockReason): String = when (reason) {
+    is ConfirmBlockReason.OpenLinks -> pluralStringResource(
+        R.plurals.confirm_block_open_links,
+        reason.count,
+        reason.count
+    )
+}
+
+@Composable
+private fun deleteBlockText(reason: DeleteBlockReason): String = when (reason) {
+    DeleteBlockReason.NotConfirmed -> stringResource(R.string.delete_block_not_confirmed)
+    is DeleteBlockReason.OpenLinks -> pluralStringResource(
+        R.plurals.delete_block_open_links,
+        reason.count,
+        reason.count
+    )
+}
+
+@Composable
+private fun RecordingCard(
+    record: Recording,
+    onConfirmClick: (String) -> Unit,
+    onDeleteClick: (String) -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -188,6 +248,12 @@ private fun RecordingCard(record: Recording, onConfirmClick: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
+                Button(
+                    onClick = { onDeleteClick(record.id) },
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(stringResource(R.string.inbox_delete))
+                }
             } else {
                 Button(
                     onClick = { onConfirmClick(record.id) },

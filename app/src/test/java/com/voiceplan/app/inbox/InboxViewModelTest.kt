@@ -8,6 +8,7 @@ import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLinkCounter
 import com.voiceplan.app.domain.Retention
 import com.voiceplan.app.domain.ThoughtType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -146,7 +147,7 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun `успешное подтверждение меняет confirmed`() = runTest {
+    fun `успешное подтверждение меняет confirmed и не удаляет запись`() = runTest {
         val repository = InMemoryInboxRepository()
         val viewModel = InboxViewModel(repository, this)
         advanceUntilIdle()
@@ -251,6 +252,92 @@ class InboxViewModelTest {
 
         assertEquals(1, viewModel.state.value.records.size)
         assertNotNull(repository.getById("r-1"))
+        assertTrue(repository.getById("r-1")!!.confirmed)
+    }
+
+    @Test
+    fun `гвард удаления читает актуальную запись через getById`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records[0].id
+        assertFalse(viewModel.state.value.records[0].confirmed)
+
+        repository.confirm(id)
+        viewModel.delete(id)
+        advanceUntilIdle()
+
+        assertNull(repository.getById(id))
+        assertTrue(viewModel.state.value.records.isEmpty())
+    }
+
+    @Test
+    fun `исключение счётчика ссылок не открывает подтверждение и не меняет БД`() = runTest {
+        val repository = InMemoryInboxRepository()
+        repository.add(
+            Recording(
+                id = "r-open",
+                text = "Открытая",
+                label = LabelProposal(ThoughtType.TASK, 81, LabelSource.RULES),
+                createdAt = 2L,
+                confirmed = false
+            )
+        )
+        repository.add(
+            Recording(
+                id = "r-confirmed",
+                text = "Подтверждённая",
+                label = LabelProposal(ThoughtType.TASK, 81, LabelSource.RULES),
+                createdAt = 1L,
+                confirmed = true
+            )
+        )
+        val viewModel = InboxViewModel(repository, this, ThrowingLinkCounter(IllegalStateException("boom")))
+        advanceUntilIdle()
+
+        viewModel.requestConfirm("r-open")
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.selectedConfirmId)
+        assertEquals(InboxViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+
+        viewModel.confirm("r-open")
+        advanceUntilIdle()
+        assertFalse(repository.getById("r-open")!!.confirmed)
+        assertEquals(InboxViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+
+        viewModel.delete("r-confirmed")
+        advanceUntilIdle()
+        assertNotNull(repository.getById("r-confirmed"))
+        assertEquals(InboxViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `CancellationException из счётчика ссылок пробрасывается и не ставит ошибку`() = runTest {
+        val repository = InMemoryInboxRepository()
+        repository.add(
+            Recording(
+                id = "r-confirmed",
+                text = "Подтверждённая",
+                label = LabelProposal(ThoughtType.TASK, 81, LabelSource.RULES),
+                createdAt = 1L,
+                confirmed = true
+            )
+        )
+        val viewModel = InboxViewModel(
+            repository,
+            this,
+            ThrowingLinkCounter(CancellationException("cancelled"))
+        )
+        advanceUntilIdle()
+
+        viewModel.delete("r-confirmed")
+        advanceUntilIdle()
+
+        assertNotNull(repository.getById("r-confirmed"))
+        assertNull(viewModel.state.value.error)
     }
 
     @Test
@@ -278,6 +365,33 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `ошибка перезагрузки после успешного add даёт LOAD_FAILED, а не SAVE_FAILED`() = runTest {
+        val repository = FailAfterAddRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Новая мысль")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.added.size)
+        assertEquals("", viewModel.state.value.input)
+        assertEquals(InboxViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `onInputChange сбрасывает SAVE_FAILED`() = runTest {
+        val viewModel = InboxViewModel(FailingSaveRepository(), this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Не потерять текст")
+        viewModel.capture()
+        advanceUntilIdle()
+        assertEquals(InboxViewModel.UiError.SAVE_FAILED, viewModel.state.value.error)
+
+        viewModel.onInputChange("Не потерять текст!")
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
     fun `ошибка загрузки не роняет ViewModel и позволяет повторить`() = runTest {
         val repository = FailingLoadRepository()
         val viewModel = InboxViewModel(repository, this)
@@ -290,10 +404,30 @@ class InboxViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.state.value.error)
     }
+
+    @Test
+    fun `onInputChange не сбрасывает LOAD_FAILED`() = runTest {
+        val repository = FailingLoadRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        assertEquals(InboxViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+
+        viewModel.onInputChange("черновик")
+        advanceUntilIdle()
+
+        assertEquals("черновик", viewModel.state.value.input)
+        assertEquals(InboxViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+    }
 }
 
 private class FakeLinkCounter(private val links: Int) : RecordingLinkCounter {
     override suspend fun openLinks(recordingId: String): Int = links
+}
+
+private class ThrowingLinkCounter(private val error: Exception) : RecordingLinkCounter {
+    override suspend fun openLinks(recordingId: String): Int {
+        throw error
+    }
 }
 
 private class FailingSaveRepository : InboxRepository {
@@ -324,6 +458,27 @@ private class FailingLoadRepository : InboxRepository {
     }
 
     override suspend fun getById(id: String): Recording? = null
+
+    override suspend fun confirm(id: String) {
+    }
+
+    override suspend fun delete(id: String) {
+    }
+}
+
+private class FailAfterAddRepository : InboxRepository {
+    val added = mutableListOf<Recording>()
+
+    override suspend fun add(recording: Recording) {
+        added.add(recording)
+    }
+
+    override suspend fun all(): List<Recording> {
+        if (added.isNotEmpty()) throw IllegalStateException("reload failed")
+        return emptyList()
+    }
+
+    override suspend fun getById(id: String): Recording? = added.firstOrNull { it.id == id }
 
     override suspend fun confirm(id: String) {
     }
