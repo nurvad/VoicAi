@@ -13,7 +13,8 @@ import com.voiceplan.app.inbox.InboxViewModel
 
 class MainActivity : ComponentActivity() {
     private val viewModel by lazy {
-        InboxViewModel((application as VoicePlanApp).inboxRepository, lifecycleScope)
+        val app = application as VoicePlanApp
+        InboxViewModel(app.inboxRepository, lifecycleScope, app.recordingLinkCounter)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

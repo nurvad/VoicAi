@@ -5,6 +5,9 @@ import com.voiceplan.app.domain.Recording
 interface InboxRepository {
     suspend fun add(recording: Recording)
     suspend fun all(): List<Recording>
+    suspend fun getById(id: String): Recording?
+    suspend fun confirm(id: String)
+    suspend fun delete(id: String)
 }
 
 class InMemoryInboxRepository : InboxRepository {
@@ -15,4 +18,17 @@ class InMemoryInboxRepository : InboxRepository {
     }
 
     override suspend fun all(): List<Recording> = items.toList()
+
+    override suspend fun getById(id: String): Recording? = items.firstOrNull { it.id == id }
+
+    override suspend fun confirm(id: String) {
+        val index = items.indexOfFirst { it.id == id }
+        if (index != -1) {
+            items[index] = items[index].copy(confirmed = true)
+        }
+    }
+
+    override suspend fun delete(id: String) {
+        items.removeAll { it.id == id }
+    }
 }

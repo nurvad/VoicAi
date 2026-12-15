@@ -10,5 +10,6 @@ data class Recording(
     val text: String,
     val label: LabelProposal,
     val createdAt: Long,
-    val retention: Retention = Retention.UNTIL_CONFIRMED
+    val retention: Retention = Retention.UNTIL_CONFIRMED,
+    val confirmed: Boolean = false
 )

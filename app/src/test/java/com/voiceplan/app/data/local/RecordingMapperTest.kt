@@ -6,6 +6,8 @@ import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.Retention
 import com.voiceplan.app.domain.ThoughtType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordingMapperTest {
@@ -29,6 +31,7 @@ class RecordingMapperTest {
         assertEquals(LabelSource.BATCH, recording.label.source)
         assertEquals(1700000000000L, recording.createdAt)
         assertEquals(Retention.RETAINED, recording.retention)
+        assertFalse(recording.confirmed)
     }
 
     @Test
@@ -48,6 +51,7 @@ class RecordingMapperTest {
         assertEquals("RULES", entity.source)
         assertEquals(42L, entity.createdAt)
         assertEquals("RETAINED", entity.retention)
+        assertFalse(entity.confirmed)
     }
 
     @Test
@@ -77,5 +81,39 @@ class RecordingMapperTest {
             createdAt = 7L
         )
         assertEquals(Retention.UNTIL_CONFIRMED, recording.retention)
+        assertFalse(recording.confirmed)
+    }
+
+    @Test
+    fun `маппинг сохраняет флаг confirmed в обе стороны`() {
+        val recording = Recording(
+            id = "r-4",
+            text = "Подтверждённый текст",
+            label = LabelProposal(ThoughtType.TASK, 81, LabelSource.RULES),
+            createdAt = 9L,
+            confirmed = true
+        )
+        val entity = recording.toEntity()
+        assertTrue(entity.confirmed)
+        assertTrue(entity.toDomain().confirmed)
+    }
+
+    @Test
+    fun `неизвестные значения enum безопасно разбираются в дефолты`() {
+        val entity = RecordingEntity(
+            id = "r-5",
+            text = "текст",
+            type = "UNKNOWN_TYPE",
+            confidence = 50,
+            source = "UNKNOWN_SOURCE",
+            createdAt = 1L,
+            retention = "UNKNOWN_RETENTION",
+            confirmed = false
+        )
+        val recording = entity.toDomain()
+        assertEquals(ThoughtType.TASK, recording.label.type)
+        assertEquals(LabelSource.RULES, recording.label.source)
+        assertEquals(Retention.UNTIL_CONFIRMED, recording.retention)
+        assertFalse(recording.confirmed)
     }
 }

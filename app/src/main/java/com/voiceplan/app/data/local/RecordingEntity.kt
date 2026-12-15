@@ -11,5 +11,6 @@ data class RecordingEntity(
     val confidence: Int,
     val source: String,
     val createdAt: Long,
-    val retention: String
+    val retention: String,
+    val confirmed: Boolean = false
 )
