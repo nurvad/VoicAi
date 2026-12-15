@@ -1,2 +1,6 @@
 .github-token.txt
 .multitool/
+build/
+.gradle/
+local.properties
+*.iml
