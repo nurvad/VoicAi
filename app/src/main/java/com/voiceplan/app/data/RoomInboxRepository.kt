@@ -28,7 +28,7 @@ class RoomInboxRepository(
 
     override suspend fun confirm(id: String) {
         withContext(ioDispatcher) {
-            dao.updateConfirmed(id, true)
+            dao.updateConfirmed(id)
         }
     }
 

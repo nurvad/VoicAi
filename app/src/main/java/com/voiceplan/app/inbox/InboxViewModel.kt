@@ -6,6 +6,7 @@ import com.voiceplan.app.domain.NoOpenLinksCounter
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
 import com.voiceplan.app.domain.RecordingLinkCounter
+import com.voiceplan.app.domain.Retention
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,7 +126,14 @@ class InboxViewModel(
                 }
                 repository.confirm(id)
                 _state.update {
-                    it.copy(selectedConfirmId = null, selectedOpenLinks = 0, error = null)
+                    it.copy(
+                        records = it.records.map { r ->
+                            if (r.id == id) r.copy(confirmed = true, retention = Retention.RETAINED) else r
+                        },
+                        selectedConfirmId = null,
+                        selectedOpenLinks = 0,
+                        error = null
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -152,7 +160,12 @@ class InboxViewModel(
                 }
                 repository.delete(id)
                 _state.update {
-                    it.copy(selectedConfirmId = null, selectedOpenLinks = 0, error = null)
+                    it.copy(
+                        records = it.records.filterNot { r -> r.id == id },
+                        selectedConfirmId = null,
+                        selectedOpenLinks = 0,
+                        error = null
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e

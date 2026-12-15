@@ -169,6 +169,95 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `успешное подтверждение меняет retention на RETAINED`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records[0].id
+        assertEquals(Retention.UNTIL_CONFIRMED, viewModel.state.value.records[0].retention)
+
+        viewModel.confirm(id)
+        advanceUntilIdle()
+        assertEquals(Retention.RETAINED, viewModel.state.value.records[0].retention)
+        assertEquals(Retention.RETAINED, repository.getById(id)!!.retention)
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `повторное подтверждение уже подтверждённой записи идемпотентно`() = runTest {
+        val repository = InMemoryInboxRepository()
+        repository.add(
+            Recording(
+                id = "r-1",
+                text = "Готовый текст",
+                label = LabelProposal(ThoughtType.TASK, 81, LabelSource.RULES),
+                createdAt = 1L,
+                retention = Retention.RETAINED,
+                confirmed = true
+            )
+        )
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+
+        viewModel.confirm("r-1")
+        advanceUntilIdle()
+        viewModel.confirm("r-1")
+        advanceUntilIdle()
+
+        val record = repository.getById("r-1")!!
+        assertTrue(record.confirmed)
+        assertEquals(Retention.RETAINED, record.retention)
+        assertEquals(1, viewModel.state.value.records.size)
+        assertNull(viewModel.state.value.error)
+        assertNull(viewModel.state.value.selectedConfirmId)
+    }
+
+    @Test
+    fun `отрицательный openLinks не блокирует подтверждение`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this, FakeLinkCounter(-1))
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records[0].id
+
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        assertEquals(-1, viewModel.state.value.selectedOpenLinks)
+
+        viewModel.confirm(id)
+        advanceUntilIdle()
+        assertTrue(repository.getById(id)!!.confirmed)
+        assertEquals(Retention.RETAINED, repository.getById(id)!!.retention)
+        assertNull(viewModel.state.value.selectedConfirmId)
+    }
+
+    @Test
+    fun `после успешного delete при сбое reload список без удалённой и ошибка LOAD_FAILED`() = runTest {
+        val repository = FailingReloadAfterDeleteRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records[0].id
+        assertEquals(1, viewModel.state.value.records.size)
+
+        repository.confirm(id)
+        viewModel.delete(id)
+        advanceUntilIdle()
+
+        assertNull(repository.getById(id))
+        assertTrue(viewModel.state.value.records.none { it.id == id })
+        assertEquals(InboxViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+        assertTrue(viewModel.state.value.error != InboxViewModel.UiError.SAVE_FAILED)
+    }
+
+    @Test
     fun `подтверждение с открытыми ссылками блокируется и БД не меняется`() = runTest {
         val repository = InMemoryInboxRepository()
         val viewModel = InboxViewModel(repository, this, FakeLinkCounter(2))
@@ -484,5 +573,33 @@ private class FailAfterAddRepository : InboxRepository {
     }
 
     override suspend fun delete(id: String) {
+    }
+}
+
+private class FailingReloadAfterDeleteRepository : InboxRepository {
+    private val items = mutableListOf<Recording>()
+    private var failReload = false
+
+    override suspend fun add(recording: Recording) {
+        items.add(0, recording)
+    }
+
+    override suspend fun all(): List<Recording> {
+        if (failReload) throw IllegalStateException("reload failed")
+        return items.toList()
+    }
+
+    override suspend fun getById(id: String): Recording? = items.firstOrNull { it.id == id }
+
+    override suspend fun confirm(id: String) {
+        val index = items.indexOfFirst { it.id == id }
+        if (index != -1) {
+            items[index] = items[index].copy(confirmed = true, retention = Retention.RETAINED)
+        }
+    }
+
+    override suspend fun delete(id: String) {
+        items.removeAll { it.id == id }
+        failReload = true
     }
 }

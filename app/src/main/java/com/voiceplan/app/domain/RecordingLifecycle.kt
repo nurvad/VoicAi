@@ -20,7 +20,7 @@ sealed interface DeleteBlockReason {
 object RecordingLifecycle {
 
     fun confirmBlockReason(openLinks: Int): ConfirmBlockReason? =
-        if (openLinks == 0) null else ConfirmBlockReason.OpenLinks(openLinks)
+        if (openLinks > 0) ConfirmBlockReason.OpenLinks(openLinks) else null
 
     fun deleteBlockReason(recording: Recording, openLinks: Int): DeleteBlockReason? = when {
         !recording.confirmed -> DeleteBlockReason.NotConfirmed

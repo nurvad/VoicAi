@@ -1,7 +1,6 @@
 package com.voiceplan.app.inbox
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -128,72 +127,78 @@ private fun ConfirmDialog(
 ) {
     val confirmReason = RecordingLifecycle.confirmBlockReason(openLinks)
     val deleteReason = RecordingLifecycle.deleteBlockReason(recording, openLinks)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.confirm_title)) },
-        text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.confirm_lock),
-                    fontSize = 32.sp
-                )
-                Text(
-                    text = stringResource(R.string.confirm_warning),
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                if (!recording.confirmed && confirmReason != null) {
-                    Text(
-                        text = confirmBlockText(confirmReason),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
+    if (recording.confirmed) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.delete_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.delete_warning))
+                    if (deleteReason != null) {
+                        Text(
+                            text = deleteBlockText(deleteReason),
+                            color = if (deleteReason is DeleteBlockReason.OpenLinks) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
                 }
-                if (deleteReason != null) {
-                    Text(
-                        text = deleteBlockText(deleteReason),
-                        color = if (deleteReason is DeleteBlockReason.OpenLinks) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (recording.confirmed) {
+            },
+            confirmButton = {
                 Button(
                     onClick = { onDelete(recording.id) },
                     enabled = deleteReason == null
                 ) {
-                    Text(stringResource(R.string.inbox_delete))
+                    Text(stringResource(R.string.delete_button))
                 }
-            } else {
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.confirm_cancel))
+                }
+            }
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.confirm_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.confirm_lock),
+                        fontSize = 32.sp
+                    )
+                    Text(
+                        text = stringResource(R.string.confirm_warning),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    if (confirmReason != null) {
+                        Text(
+                            text = confirmBlockText(confirmReason),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
                 Button(
                     onClick = { onConfirm(recording.id) },
                     enabled = confirmReason == null
                 ) {
                     Text(stringResource(R.string.confirm_button))
                 }
-            }
-        },
-        dismissButton = {
-            Row {
-                if (!recording.confirmed) {
-                    Button(
-                        onClick = { onDelete(recording.id) },
-                        enabled = deleteReason == null
-                    ) {
-                        Text(stringResource(R.string.inbox_delete))
-                    }
-                }
+            },
+            dismissButton = {
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.confirm_cancel))
                 }
             }
-        }
-    )
+        )
+    }
 }
 
 @Composable
