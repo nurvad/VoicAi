@@ -79,3 +79,15 @@
 ### Ограничения
 - APK не устанавливался на устройство/эмулятор (нет SDK/эмулятора в стенде); бинарный AndroidManifest не разбирался (нет aapt/apktool).
 - Замечания по гигиене CI: нет блока `permissions` и `timeout-minutes`.
+
+## Проход #11 (15.12.2026) — задача #8, юнит-тесты в CI (vp-tester)
+
+**Результат: PASS.**
+- Run `49552388928` на коммите `caee8797…` — `completed/success`, https://github.com/nurvad/VoicAi/actions/runs/49552388928 ; run `49553100240` (`c52d4e71…`, run-файлы) — тоже success.
+- Job `build` (id 152569836658): шаги «Build debug APK», «Run unit tests», «Upload test results» — success; в логе «BUILD SUCCESSFUL».
+- Артефакт `test-results` (id 16885807156, 5910 байт) распакован: `index.html` — tests=9, failures=0, ignored=0, 100 %; `classes/com.voiceplan.app.domain.LabelingRulesTest.html` — 9 тестов, все passed; имена совпадают с `LabelingRulesTest.kt`.
+- Артефакт `app-debug-apk` (id 16885398420): zip 9 438 133 байт, внутри `app-debug.apk` 9 838 976 байт.
+- Дерево main: 5 файлов `domain/*.kt` + `LabelingRulesTest.kt`; токена/секретов нет.
+
+### Ограничения
+- В артефакте только HTML-отчёт Gradle, JUnit XML отсутствует; failures=0 по HTML.
