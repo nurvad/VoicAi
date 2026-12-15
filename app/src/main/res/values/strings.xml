@@ -9,15 +9,29 @@
     <string name="inbox_saved_caption">сохранено локально</string>
     <string name="inbox_error_save">Не удалось сохранить. Попробуйте ещё раз.</string>
     <string name="inbox_error_load">Не удалось загрузить записи.</string>
+    <string name="inbox_error_action">Не удалось выполнить действие. Попробуйте ещё раз.</string>
     <string name="inbox_retry">Повторить</string>
     <string name="recording_confirm">Подтвердить текст</string>
     <string name="recording_confirmed_badge">Подтверждено</string>
     <string name="confirm_title">Подтвердить текст</string>
     <string name="confirm_lock">🔒</string>
-    <string name="confirm_warning">Запись будет удалена. Это точка невозврата</string>
+    <string name="confirm_warning">Текст станет подтверждённым первичным источником и останется неизменным. Запись не удаляется.</string>
     <string name="confirm_button">Подтвердить</string>
     <string name="confirm_cancel">Отмена</string>
     <string name="inbox_delete">Удалить</string>
+    <string name="delete_block_not_confirmed">Удаление доступно только после подтверждения текста</string>
+    <plurals name="confirm_block_open_links">
+        <item quantity="one">%d предложение ссылается на запись</item>
+        <item quantity="few">%d предложения ссылаются на запись</item>
+        <item quantity="many">%d предложений ссылаются на запись</item>
+        <item quantity="other">%d предложения ссылаются на запись</item>
+    </plurals>
+    <plurals name="delete_block_open_links">
+        <item quantity="one">Нельзя удалить: %d ссылка на запись</item>
+        <item quantity="few">Нельзя удалить: %d ссылки на запись</item>
+        <item quantity="many">Нельзя удалить: %d ссылок на запись</item>
+        <item quantity="other">Нельзя удалить: %d ссылки на запись</item>
+    </plurals>
     <string name="label_task">Задача</string>
     <string name="label_idea">Идея</string>
     <string name="label_fact">Факт</string>

@@ -20,41 +20,41 @@ class RecordingLifecycleTest {
     }
 
     @Test
-    fun `подтверждение при одной открытой ссылке использует склонение предложение`() {
+    fun `подтверждение при одной открытой ссылке возвращает причину с числом 1`() {
         assertEquals(
-            "1 предложение ссылаются на запись",
+            ConfirmBlockReason.OpenLinks(1),
             RecordingLifecycle.confirmBlockReason(1)
         )
     }
 
     @Test
-    fun `подтверждение при двух открытых ссылках использует склонение предложения`() {
+    fun `подтверждение при двух открытых ссылках возвращает причину с числом 2`() {
         assertEquals(
-            "2 предложения ссылаются на запись",
+            ConfirmBlockReason.OpenLinks(2),
             RecordingLifecycle.confirmBlockReason(2)
         )
     }
 
     @Test
-    fun `подтверждение при пяти открытых ссылках использует склонение предложений`() {
+    fun `подтверждение при пяти открытых ссылках возвращает причину с числом 5`() {
         assertEquals(
-            "5 предложений ссылаются на запись",
+            ConfirmBlockReason.OpenLinks(5),
             RecordingLifecycle.confirmBlockReason(5)
         )
     }
 
     @Test
-    fun `склонение корректно для 11 21 и 22 ссылок`() {
+    fun `причина подтверждения хранит число для 11 21 и 22 ссылок`() {
         assertEquals(
-            "11 предложений ссылаются на запись",
+            ConfirmBlockReason.OpenLinks(11),
             RecordingLifecycle.confirmBlockReason(11)
         )
         assertEquals(
-            "21 предложение ссылаются на запись",
+            ConfirmBlockReason.OpenLinks(21),
             RecordingLifecycle.confirmBlockReason(21)
         )
         assertEquals(
-            "22 предложения ссылаются на запись",
+            ConfirmBlockReason.OpenLinks(22),
             RecordingLifecycle.confirmBlockReason(22)
         )
     }
@@ -62,7 +62,7 @@ class RecordingLifecycleTest {
     @Test
     fun `удаление неподтверждённой записи заблокировано`() {
         assertEquals(
-            "Удаление записи — только через подтверждение текста (§5.2)",
+            DeleteBlockReason.NotConfirmed,
             RecordingLifecycle.deleteBlockReason(recording(confirmed = false), 0)
         )
     }
@@ -73,17 +73,17 @@ class RecordingLifecycleTest {
     }
 
     @Test
-    fun `удаление подтверждённой записи с открытыми ссылками заблокировано со склонением`() {
+    fun `удаление подтверждённой записи с открытыми ссылками заблокировано с числом ссылок`() {
         assertEquals(
-            "Нельзя удалить: 1 ссылка на запись",
+            DeleteBlockReason.OpenLinks(1),
             RecordingLifecycle.deleteBlockReason(recording(confirmed = true), 1)
         )
         assertEquals(
-            "Нельзя удалить: 3 ссылки на запись",
+            DeleteBlockReason.OpenLinks(3),
             RecordingLifecycle.deleteBlockReason(recording(confirmed = true), 3)
         )
         assertEquals(
-            "Нельзя удалить: 5 ссылок на запись",
+            DeleteBlockReason.OpenLinks(5),
             RecordingLifecycle.deleteBlockReason(recording(confirmed = true), 5)
         )
     }

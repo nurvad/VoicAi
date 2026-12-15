@@ -6,9 +6,8 @@ import com.voiceplan.app.domain.NoOpenLinksCounter
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
 import com.voiceplan.app.domain.RecordingLinkCounter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -17,12 +16,13 @@ import java.util.UUID
 
 class InboxViewModel(
     private val repository: InboxRepository,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val scope: CoroutineScope,
     private val linkCounter: RecordingLinkCounter = NoOpenLinksCounter()
 ) {
     enum class UiError {
         SAVE_FAILED,
-        LOAD_FAILED
+        LOAD_FAILED,
+        ACTION_FAILED
     }
 
     data class UiState(
@@ -41,7 +41,12 @@ class InboxViewModel(
     }
 
     fun onInputChange(value: String) {
-        _state.update { it.copy(input = value, error = null) }
+        _state.update {
+            it.copy(
+                input = value,
+                error = if (it.error == UiError.SAVE_FAILED) null else it.error
+            )
+        }
     }
 
     fun retry() {
@@ -53,6 +58,8 @@ class InboxViewModel(
             try {
                 val records = repository.all()
                 _state.update { it.copy(records = records, error = null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = UiError.LOAD_FAILED) }
             }
@@ -72,19 +79,30 @@ class InboxViewModel(
         scope.launch {
             try {
                 repository.add(recording)
-                _state.update { it.copy(input = "", error = null) }
-                val records = repository.all()
-                _state.update { it.copy(records = records) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = UiError.SAVE_FAILED) }
+                return@launch
             }
+            _state.update { it.copy(input = "", error = null) }
+            reloadRecords()
         }
     }
 
     fun requestConfirm(id: String) {
         scope.launch {
-            val openLinks = linkCounter.openLinks(id)
-            _state.update { it.copy(selectedConfirmId = id, selectedOpenLinks = openLinks) }
+            val openLinks = try {
+                linkCounter.openLinks(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                return@launch
+            }
+            _state.update {
+                it.copy(selectedConfirmId = id, selectedOpenLinks = openLinks, error = null)
+            }
         }
     }
 
@@ -94,40 +112,66 @@ class InboxViewModel(
 
     fun confirm(id: String) {
         scope.launch {
-            val openLinks = linkCounter.openLinks(id)
-            val blockReason = RecordingLifecycle.confirmBlockReason(openLinks)
-            if (blockReason != null) {
-                _state.update { it.copy(selectedOpenLinks = openLinks) }
+            try {
+                val recording = repository.getById(id) ?: run {
+                    _state.update { it.copy(selectedConfirmId = null, selectedOpenLinks = 0) }
+                    return@launch
+                }
+                val openLinks = linkCounter.openLinks(id)
+                val blockReason = RecordingLifecycle.confirmBlockReason(openLinks)
+                if (blockReason != null) {
+                    _state.update { it.copy(selectedOpenLinks = openLinks) }
+                    return@launch
+                }
+                repository.confirm(id)
+                _state.update {
+                    it.copy(selectedConfirmId = null, selectedOpenLinks = 0, error = null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
                 return@launch
             }
-            try {
-                repository.confirm(id)
-                _state.update { it.copy(selectedConfirmId = null, selectedOpenLinks = 0) }
-                val records = repository.all()
-                _state.update { it.copy(records = records) }
-            } catch (e: Exception) {
-                _state.update { it.copy(error = UiError.SAVE_FAILED) }
-            }
+            reloadRecords()
         }
     }
 
     fun delete(id: String) {
-        val recording = _state.value.records.firstOrNull { it.id == id } ?: return
         scope.launch {
-            val openLinks = linkCounter.openLinks(id)
-            val blockReason = RecordingLifecycle.deleteBlockReason(recording, openLinks)
-            if (blockReason != null) {
-                _state.update { it.copy(selectedOpenLinks = openLinks) }
+            try {
+                val recording = repository.getById(id) ?: run {
+                    _state.update { it.copy(selectedConfirmId = null, selectedOpenLinks = 0) }
+                    return@launch
+                }
+                val openLinks = linkCounter.openLinks(id)
+                val blockReason = RecordingLifecycle.deleteBlockReason(recording, openLinks)
+                if (blockReason != null) {
+                    _state.update { it.copy(selectedOpenLinks = openLinks) }
+                    return@launch
+                }
+                repository.delete(id)
+                _state.update {
+                    it.copy(selectedConfirmId = null, selectedOpenLinks = 0, error = null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
                 return@launch
             }
-            try {
-                repository.delete(id)
-                _state.update { it.copy(selectedConfirmId = null, selectedOpenLinks = 0) }
-                val records = repository.all()
-                _state.update { it.copy(records = records) }
-            } catch (e: Exception) {
-                _state.update { it.copy(error = UiError.SAVE_FAILED) }
-            }
+            reloadRecords()
+        }
+    }
+
+    private suspend fun reloadRecords() {
+        try {
+            val records = repository.all()
+            _state.update { it.copy(records = records) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(error = UiError.LOAD_FAILED) }
         }
     }
 }

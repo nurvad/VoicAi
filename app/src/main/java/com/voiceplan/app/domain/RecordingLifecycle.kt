@@ -8,32 +8,23 @@ class NoOpenLinksCounter : RecordingLinkCounter {
     override suspend fun openLinks(recordingId: String): Int = 0
 }
 
+sealed interface ConfirmBlockReason {
+    data class OpenLinks(val count: Int) : ConfirmBlockReason
+}
+
+sealed interface DeleteBlockReason {
+    data object NotConfirmed : DeleteBlockReason
+    data class OpenLinks(val count: Int) : DeleteBlockReason
+}
+
 object RecordingLifecycle {
 
-    fun confirmBlockReason(openLinks: Int): String? =
-        if (openLinks == 0) {
-            null
-        } else {
-            "$openLinks ${plural(openLinks, "предложение", "предложения", "предложений")} ссылаются на запись"
-        }
+    fun confirmBlockReason(openLinks: Int): ConfirmBlockReason? =
+        if (openLinks == 0) null else ConfirmBlockReason.OpenLinks(openLinks)
 
-    fun deleteBlockReason(recording: Recording, openLinks: Int): String? {
-        if (!recording.confirmed) {
-            return "Удаление записи — только через подтверждение текста (§5.2)"
-        }
-        if (openLinks > 0) {
-            return "Нельзя удалить: $openLinks ${plural(openLinks, "ссылка", "ссылки", "ссылок")} на запись"
-        }
-        return null
-    }
-
-    private fun plural(value: Int, one: String, few: String, many: String): String {
-        val mod100 = value % 100
-        val mod10 = value % 10
-        return when {
-            mod10 == 1 && mod100 != 11 -> one
-            mod10 in 2..4 && mod100 !in 12..14 -> few
-            else -> many
-        }
+    fun deleteBlockReason(recording: Recording, openLinks: Int): DeleteBlockReason? = when {
+        !recording.confirmed -> DeleteBlockReason.NotConfirmed
+        openLinks > 0 -> DeleteBlockReason.OpenLinks(openLinks)
+        else -> null
     }
 }
