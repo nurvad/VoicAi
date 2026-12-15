@@ -127,3 +127,16 @@
 - `MainActivity.kt:15` in-memory ViewModel теряет список при пересоздании Activity — закрыть задачей персистентности (Room) до DoD «не терять».
 - `strings.xml:4-5` main_title/main_subtitle стали неиспользуемыми.
 - Hilt/Room/ksp подключены в сборке, но не используются (наследие скелета #7).
+
+---
+
+## Проход #16 (15.12.2026) — задача #10 (Room-персистентность инбокса), ревью
+
+**Вердикт: OK.** Retention {UNTIL_CONFIRMED, RETAINED} и значение по умолчанию UNTIL_CONFIRMED; RecordingEntity (7 колонок, id PK), InboxDao (insert + getAll ORDER BY createdAt DESC), AppDatabase v1 exportSchema=false, чистые маппинги; RoomInboxRepository на Dispatchers.IO без allowMainThreadQueries; InMemoryInboxRepository сохранён; VoicePlanApp с синглтоном AppDatabase + android:name; MainActivity берёт репозиторий из Application; InboxViewModel с инжектируемым скоупом и асинхронной загрузкой; LazyColumn weight(1f); тесты: 23 (LabelingRulesTest 9 + InboxViewModelTest 10 + RecordingMapperTest 4); манифест без разрешений; новой зависимости только kotlinx-coroutines-test (test scope); scope creep нет.
+
+### Дефекты (не блокеры)
+- `InboxViewModel.kt:46` поле ввода очищается до фактической записи в репозиторий — при сбое БД текст теряется (нужно чистить после успешного add / обрабатывать ошибку).
+- `InboxDao.kt:13` ORDER BY createdAt DESC без вторичного ключа (id DESC) — недетерминизм при совпадении миллисекунд.
+- `MainActivity.kt:15-17` ViewModel вручную и не переживает поворот (черновик ввода теряется; записи из Room восстанавливаются).
+- `InboxViewModel.kt:28` загрузка repository.all() без обработки ошибки; `RecordingMapper.kt:23-28` valueOf без защитного разбора.
+- В Recording пока нет часового пояса и флага «отправлялось в облако» — при расширении модели понадобится миграция БД.
