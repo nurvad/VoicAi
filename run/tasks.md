@@ -1,11 +1,11 @@
-﻿# run/tasks.md — очередь и статус задач
+# run/tasks.md — очередь и статус задач
 
 Формат: `- [статус] Q #номер — название (исполнитель, дата)`
 Статусы: новая | в работе | ревью | тест | готово | блок.
 
 - [блок] #1 — verification-baseline прототипа: покрытие сценария дня §3 и соответствие §3/§5.2 (vp-reviewer, 10.12.2026). Ревью дало BLOCK. Блокер «подпись GigaAM» упирается в Q1.
 - [готово] #2 — тест-прогон прототипа в браузере по сценарию дня (vp-tester/оркестратор, 15.12.2026). Гварды §5.2 проверены в проходе #4, полный сценарий (захват → батч → принятие → подтверждение → покупки → неделя → офлайн) — в проходе #8: PASS.
-- [ревью] #10 — персистентность инбокса на Room (§5/§5.2, «не терять»): Retention в Recording, RecordingEntity/InboxDao/AppDatabase, RoomInboxRepository, VoicePlanApp (android:name), MainActivity на Room-репозитории, JVM-тесты маппинга и перезапуска; LazyColumn weight(1f); без подтверждения/удаления/батча (vp-coder, 15.12.2026). CI run 49561608151 success, 23/23 тестов, failures=0.
+- [готово] #10 — персистентность инбокса на Room (§5/§5.2, «не терять»): Retention в Recording, RecordingEntity/InboxDao/AppDatabase, RoomInboxRepository, VoicePlanApp (android:name), MainActivity на Room-репозитории, JVM-тесты маппинга и перезапуска; LazyColumn weight(1f) (vp-coder, 15.12.2026). CI run 49561608151 success, 23/23 тестов, failures=0; ревью #16 → OK, тест #13 → PASS.
 - [готово] #9 — текстовый захват → инбокс в Compose (in-memory ViewModel + InboxRepository), метка LabelingRules с уверенностью, подпись «сохранено локально», русские строки, 8 юнит-тестов ViewModel (vp-coder, 15.12.2026). CI run 49557605933 success, 17/17 тестов, failures=0; ревью #15 → OK, тест #12 → PASS.
 - [готово] #8 — доменная модель типов/состояний (ThoughtType/ThoughtState/LabelSource/LabelProposal), правила меток LabelingRules по логике прототипа, 9 юнит-тестов LabelingRulesTest, testDebugUnitTest в CI + артефакт test-results (vp-coder, 15.12.2026). CI run 49552388928 success, 9/9 passed; ревью #14 → OK, тест #11 → PASS.
 - [готово] #7 — скелет Android-проекта (Kotlin + Compose, один модуль) + GitHub Actions workflow сборки debug APK; CI success (run 49550051136), артефакт app-debug-apk (id 16883956617, 9,4 МБ) (vp-coder, 15.12.2026). Ревью #13 → OK, тест #10 → PASS.

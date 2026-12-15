@@ -102,3 +102,14 @@
 
 ### Ограничения
 - APK не устанавливался на устройство/эмулятор (нет SDK); UI-поведение подтверждено косвенно юнит-тестами ViewModel в CI.
+
+## Проход #13 (15.12.2026) — задача #10, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `49561608151` на коммите `34ca4d5c…` — `completed/success`, https://github.com/nurvad/VoicAi/actions/runs/49561608151 ; job build success, шаги Build debug APK и Run unit tests success. Run `49562428951` на run-коммите — тоже success.
+- Артефакт `test-results` (id 16890946917): **23 tests, 0 failures, 0 ignored**; `RecordingMapperTest` 4, `LabelingRulesTest` 9, `InboxViewModelTest` 10 — все passed.
+- Артефакт `app-debug-apk` (id 16891496282): zip 9 470 155 б, внутри `app-debug.apk` 9 875 386 б, 134 записи (AndroidManifest.xml + classes.dex…classes8.dex).
+- Дерево main: data/local/{RecordingEntity,InboxDao,AppDatabase,RecordingMapper}.kt, data/RoomInboxRepository.kt, VoicePlanApp.kt; AndroidManifest.xml содержит android:name=".VoicePlanApp" и не содержит `<uses-permission>`; токена/секретов нет; сторонних ASR/облачных SDK нет.
+
+### Ограничения
+- Реальный запуск APK на устройстве/эмуляторе не выполнялся (нет SDK); проверка — по API, тестам и структуре APK.
