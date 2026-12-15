@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import com.voiceplan.app.data.InMemoryInboxRepository
+import androidx.lifecycle.lifecycleScope
 import com.voiceplan.app.inbox.InboxScreen
 import com.voiceplan.app.inbox.InboxViewModel
 
 class MainActivity : ComponentActivity() {
-    private val viewModel by lazy { InboxViewModel(InMemoryInboxRepository()) }
+    private val viewModel by lazy {
+        InboxViewModel((application as VoicePlanApp).inboxRepository, lifecycleScope)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
