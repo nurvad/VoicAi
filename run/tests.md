@@ -91,3 +91,14 @@
 
 ### Ограничения
 - В артефакте только HTML-отчёт Gradle, JUnit XML отсутствует; failures=0 по HTML.
+
+## Проход #12 (15.12.2026) — задача #9, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `49557605933` на коммите `7db8d737…` — `completed/success`, https://github.com/nurvad/VoicAi/actions/runs/49557605933 ; шаги «Build debug APK» и «Run unit tests» — success.
+- Артефакт `test-results` (id 16886634348): index.html — 17 tests, 0 failures, 0 ignored; `LabelingRulesTest` 9, `InboxViewModelTest` 8 — все passed.
+- Артефакт `app-debug-apk` (id 16888267414): внутри `app-debug.apk` 9 858 924 байт, ZIP с AndroidManifest.xml/resources.arsc/classes.dex…classes7.dex.
+- Дерево main: Recording.kt, InboxRepository.kt, InboxViewModel.kt, InboxScreen.kt, InboxViewModelTest.kt на месте; `AndroidManifest.xml` без `<uses-permission>`; токена/секретов нет; сетевых/ASR-зависимостей нет.
+
+### Ограничения
+- APK не устанавливался на устройство/эмулятор (нет SDK); UI-поведение подтверждено косвенно юнит-тестами ViewModel в CI.
