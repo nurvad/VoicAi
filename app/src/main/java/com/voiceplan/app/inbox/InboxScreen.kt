@@ -50,7 +50,11 @@ fun InboxScreen(viewModel: InboxViewModel) {
                 style = MaterialTheme.typography.bodyMedium
             )
         } else {
-            LazyColumn(modifier = Modifier.padding(top = 16.dp)) {
+            LazyColumn(
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .weight(1f)
+            ) {
                 items(state.records, key = { it.id }) { record ->
                     RecordingCard(record)
                 }
