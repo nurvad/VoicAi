@@ -1,5 +1,6 @@
 package com.voiceplan.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -12,5 +13,6 @@ data class RecordingEntity(
     val source: String,
     val createdAt: Long,
     val retention: String,
+    @ColumnInfo(defaultValue = "0")
     val confirmed: Boolean = false
 )
