@@ -13,10 +13,13 @@
     <string name="inbox_retry">Повторить</string>
     <string name="recording_confirm">Подтвердить текст</string>
     <string name="recording_confirmed_badge">Подтверждено</string>
-    <string name="confirm_title">Подтвердить текст</string>
+    <string name="confirm_title">Подтвердить текст?</string>
     <string name="confirm_lock">🔒</string>
     <string name="confirm_warning">Текст станет подтверждённым первичным источником и останется неизменным. Запись не удаляется.</string>
     <string name="confirm_button">Подтвердить</string>
+    <string name="delete_title">Удалить запись?</string>
+    <string name="delete_warning">Запись будет удалена, текст останется первичным источником.</string>
+    <string name="delete_button">Удалить</string>
     <string name="confirm_cancel">Отмена</string>
     <string name="inbox_delete">Удалить</string>
     <string name="delete_block_not_confirmed">Удаление доступно только после подтверждения текста</string>

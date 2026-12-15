@@ -1,6 +1,7 @@
 package com.voiceplan.app.data
 
 import com.voiceplan.app.domain.Recording
+import com.voiceplan.app.domain.Retention
 
 interface InboxRepository {
     suspend fun add(recording: Recording)
@@ -24,7 +25,7 @@ class InMemoryInboxRepository : InboxRepository {
     override suspend fun confirm(id: String) {
         val index = items.indexOfFirst { it.id == id }
         if (index != -1) {
-            items[index] = items[index].copy(confirmed = true)
+            items[index] = items[index].copy(confirmed = true, retention = Retention.RETAINED)
         }
     }
 

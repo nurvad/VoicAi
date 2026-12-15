@@ -99,6 +99,25 @@ class RecordingMapperTest {
     }
 
     @Test
+    fun `подтверждённая запись с retention RETAINED сохраняется в обе стороны`() {
+        val recording = Recording(
+            id = "r-6",
+            text = "Подтверждённый первичный источник",
+            label = LabelProposal(ThoughtType.FACT, 92, LabelSource.RULES),
+            createdAt = 11L,
+            retention = Retention.RETAINED,
+            confirmed = true
+        )
+        val entity = recording.toEntity()
+        assertEquals("RETAINED", entity.retention)
+        assertTrue(entity.confirmed)
+        val back = entity.toDomain()
+        assertEquals(Retention.RETAINED, back.retention)
+        assertTrue(back.confirmed)
+        assertEquals(recording, back)
+    }
+
+    @Test
     fun `неизвестные значения enum безопасно разбираются в дефолты`() {
         val entity = RecordingEntity(
             id = "r-5",

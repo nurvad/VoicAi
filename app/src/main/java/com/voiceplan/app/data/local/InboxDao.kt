@@ -16,8 +16,8 @@ interface InboxDao {
     @Query("SELECT * FROM recordings WHERE id = :id")
     fun getById(id: String): RecordingEntity?
 
-    @Query("UPDATE recordings SET confirmed = :confirmed WHERE id = :id")
-    fun updateConfirmed(id: String, confirmed: Boolean)
+    @Query("UPDATE recordings SET confirmed = 1, retention = 'RETAINED' WHERE id = :id")
+    fun updateConfirmed(id: String)
 
     @Query("DELETE FROM recordings WHERE id = :id")
     fun deleteById(id: String)

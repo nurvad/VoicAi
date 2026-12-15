@@ -60,6 +60,18 @@ class RecordingLifecycleTest {
     }
 
     @Test
+    fun `отрицательный openLinks не блокирует подтверждение по ошибке`() {
+        assertNull(RecordingLifecycle.confirmBlockReason(-1))
+        assertNull(RecordingLifecycle.confirmBlockReason(-5))
+    }
+
+    @Test
+    fun `отрицательный openLinks не блокирует удаление по ошибке`() {
+        assertNull(RecordingLifecycle.deleteBlockReason(recording(confirmed = true), -1))
+        assertNull(RecordingLifecycle.deleteBlockReason(recording(confirmed = true), -3))
+    }
+
+    @Test
     fun `удаление неподтверждённой записи заблокировано`() {
         assertEquals(
             DeleteBlockReason.NotConfirmed,
@@ -85,6 +97,14 @@ class RecordingLifecycleTest {
         assertEquals(
             DeleteBlockReason.OpenLinks(5),
             RecordingLifecycle.deleteBlockReason(recording(confirmed = true), 5)
+        )
+    }
+
+    @Test
+    fun `отрицательный openLinks у неподтверждённой записи даёт NotConfirmed`() {
+        assertEquals(
+            DeleteBlockReason.NotConfirmed,
+            RecordingLifecycle.deleteBlockReason(recording(confirmed = false), -1)
         )
     }
 }
