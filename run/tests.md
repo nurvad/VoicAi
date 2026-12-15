@@ -113,3 +113,16 @@
 
 ### Ограничения
 - Реальный запуск APK на устройстве/эмуляторе не выполнялся (нет SDK); проверка — по API, тестам и структуре APK.
+
+## Проходы #14–#15 (15.12.2026) — задача #11, CI и APK (vp-tester)
+
+**Результат: PASS (финал — проход #15).**
+- Проход #14 (промежуточный): run 49568932943 / 49572032318 success, 41/41 tests, но выявлено, что правки #18 залиты по неверному пути `android/app/...` — в сборку не попали. Исправлено коммитом 330a786 (перенос в корень, дубли удалены), run 49574267510 success.
+- Проход #15 (финал): run `49576119142` на коммите `59237abc…` — success, https://github.com/nurvad/VoicAi/actions/runs/49576119142 ; шаги Build debug APK и Run unit tests — success. Run `49577020006` (run-файлы) — success.
+- Артефакт `test-results` (id 16897328227): **55 tests, 0 failures, 0 ignored**; RecordingMapperTest 7, LabelingRulesTest 9, RecordingLifecycleTest 11, InboxViewModelTest 28.
+- Артефакт `app-debug-apk` (id 16897616978): внутри `app-debug.apk` 9 899 594 байт.
+- Дерево main: путей `android/...` нет; в корневом `app/.../domain/RecordingLifecycle.kt` sealed-причины, кириллицы/«§5.2» нет; AndroidManifest без `<uses-permission>`; токена/секретов нет; сторонних ASR/сети нет.
+- Тесты гвардов и retention присутствуют и прошли (подтверждение/удаление по гвардам, идемпотентность confirm, retention RETAINED, отрицательный openLinks, сбой reload).
+
+### Ограничения
+- APK не устанавливался на устройстве/эмуляторе; XML JUnit-отчётов в артефакте нет — подсчёт по HTML-отчёту.
