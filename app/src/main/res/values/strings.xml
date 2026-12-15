@@ -3,4 +3,12 @@
     <string name="app_name">VoicePlan</string>
     <string name="main_title">VoicePlan</string>
     <string name="main_subtitle">Офлайн-ядро. Захват текстом.</string>
+    <string name="inbox_input_placeholder">Введите мысль или задачу…</string>
+    <string name="inbox_save">Сохранить локально</string>
+    <string name="inbox_empty">Пока пусто. Захватите первую мысль.</string>
+    <string name="inbox_saved_caption">сохранено локально</string>
+    <string name="label_task">Задача</string>
+    <string name="label_idea">Идея</string>
+    <string name="label_fact">Факт</string>
+    <string name="label_list">Список</string>
 </resources>
