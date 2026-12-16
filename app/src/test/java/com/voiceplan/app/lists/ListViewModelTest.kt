@@ -49,6 +49,8 @@ class ListViewModelTest {
         val list = viewModel.state.value.lists.single()
         assertEquals("Продукты", list.name)
         assertEquals(ListKind.GROCERIES, list.kind)
+        viewModel.addItem(list.id, "Молоко")
+        advanceUntilIdle()
         assertEquals(1, viewModel.state.value.groceryGroups.size)
     }
 
