@@ -137,3 +137,14 @@
 
 ### Ограничения
 - Проверка по API; локальная сборка не требовалась (docs-only коммиты).
+
+## Проход #17 (16.12.2026) — задача #13, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `49809527554` (коммит `dd5a7ce`) — success, https://github.com/nurvad/VoicAi/actions/runs/49809527554 ; финальный run `49810131585` (HEAD `d3606d1`, run-файлы) — success, https://github.com/nurvad/VoicAi/actions/runs/49810131585 . Ранний run `49808979822` (9b170cea) — failure (1 тест, исправлен dd5a7ce).
+- Артефакт `test-results` (id 17007155241): **78 tests, 0 failures, 0 ignored**; ListRepositoryTest 11, RecordingMapperTest 7, LabelingRulesTest 9, RecordingLifecycleTest 11, InboxViewModelTest 28, ListViewModelTest 12.
+- Артефакт `app-debug-apk` (id 17006892420): внутри `app-debug.apk` 9 990 610 байт.
+- Дерево main: новые файлы domain/List*, data/ListRepository/RoomListRepository, data/local/ListEntity/ListItemEntity/ListDao/ListMapper, lists/ListViewModel/ListsScreen; путей android/... нет; AndroidManifest без `<uses-permission>`; AppDatabase version 3 + MIGRATION_2_3; токена/секретов нет; сторонних ASR/сети/новых зависимостей нет.
+
+### Ограничения
+- Локальной сборки/эмулятора нет; миграция v2→v3 проверена чтением SQL, не инструментальным тестом.
