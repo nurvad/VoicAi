@@ -39,4 +39,26 @@
     <string name="label_idea">Идея</string>
     <string name="label_fact">Факт</string>
     <string name="label_list">Список</string>
+    <string name="nav_inbox">Инбокс</string>
+    <string name="nav_lists">Списки</string>
+    <string name="lists_tab_groceries">Покупки</string>
+    <string name="lists_tab_tasks">Дела</string>
+    <string name="lists_empty">Пока нет списков. Создайте первый.</string>
+    <string name="lists_new_list">Новый список</string>
+    <string name="lists_new_list_title">Новый список</string>
+    <string name="lists_new_list_name">Название списка</string>
+    <string name="lists_create">Создать</string>
+    <string name="lists_cancel">Отмена</string>
+    <string name="lists_error_load">Не удалось загрузить списки.</string>
+    <string name="lists_error_action">Не удалось выполнить действие. Попробуйте ещё раз.</string>
+    <string name="lists_retry">Повторить</string>
+    <string name="lists_item_placeholder">Новый пункт</string>
+    <string name="lists_add_item">Добавить пункт</string>
+    <string name="lists_add_subitem">Подпункт</string>
+    <string name="lists_add_subitem_title">Новый подпункт</string>
+    <string name="lists_subitem_placeholder">Текст подпункта</string>
+    <string name="lists_collapse">Свернуть</string>
+    <string name="lists_expand">Развернуть</string>
+    <string name="lists_group_manual">Добавлено вручную</string>
+    <string name="lists_group_progress">Открыто: %1$d · Сделано: %2$d</string>
 </resources>
