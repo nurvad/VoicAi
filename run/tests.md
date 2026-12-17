@@ -178,3 +178,15 @@
 
 ### Ограничения
 - APK не устанавливался на устройстве/эмуляторе; UI-поведение подтверждено юнит-тестами ViewModel и чтением кода.
+
+## Проход #22 (17.12.2026) — задача #17, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `50011462500` (commit c1bd003) — success, https://github.com/nurvad/VoicAi/actions/runs/50011462500 ; run-коммит `50011999712` (0754bd2) — success; шаги Build debug APK и Run unit tests — success.
+- Артефакт `test-results` (id 17096147172): **140 tests, 0 failures, 0 ignored**; ListRepositoryTest 11, AppDatabaseMigrationTest 4, ListMapperTest 5, ProposalMapperTest 3, RecordingMapperTest 7, ReminderMapperTest 3, LabelingRulesTest 9, RecordingLifecycleTest 11, ReminderRulesTest 5, RuleProposalGeneratorTest 9, InboxViewModelTest 28, ProposalViewModelTest 12, ListViewModelTest 16, ReminderViewModelTest 17.
+- Артефакт `app-debug-apk` (id 17096845044): внутри `app-debug.apk` 10 103 172 байт.
+- Дерево main (0754bd2): путей android/... нет; все файлы задачи на месте; AppDatabase version 5 + MIGRATION_4_5; AndroidManifest без `<uses-permission>`; токена/секретов нет; gradle-файлы не менялись (новых зависимостей нет); в app/src/main нет сети/ASR.
+- [инфо] Предшествующий (не относящийся к #17) run 50006527513 на docs-коммите f151c78 — failure; следующий за ним и все последующие — success.
+
+### Ограничения
+- Функциональное поведение UI на устройстве/эмуляторе не проверялось; вывод по 140/140 тестам и сборке APK.
