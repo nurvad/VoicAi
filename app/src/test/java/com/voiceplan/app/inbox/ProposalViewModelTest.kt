@@ -1,7 +1,8 @@
-package com.voiceplan.app.inbox
+﻿package com.voiceplan.app.inbox
 
 import com.voiceplan.app.data.InMemoryInboxRepository
 import com.voiceplan.app.data.InMemoryProposalRepository
+import com.voiceplan.app.data.InboxRepository
 import com.voiceplan.app.data.ListRepository
 import com.voiceplan.app.data.ProposalRepository
 import com.voiceplan.app.domain.LabelProposal
@@ -18,6 +19,7 @@ import com.voiceplan.app.domain.RuleProposalGenerator
 import com.voiceplan.app.domain.ThoughtType
 import com.voiceplan.app.domain.VoicePlanList
 import java.util.UUID
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -97,6 +99,30 @@ class ProposalViewModelTest {
         advanceUntilIdle()
         vm.suggest("r-1")
         advanceUntilIdle()
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        assertEquals(1, proposals.byRecording("r-1").size)
+        assertEquals(1, vm.state.value.proposals.size)
+    }
+
+    @Test
+    fun `два suggest параллельно создают предложения один раз`() = runTest {
+        val inbox = DelayedInboxRepository(
+            InMemoryInboxRepository().apply {
+                add(recording("r-1", "Купить молоко, хлеб, творог"))
+            }
+        )
+        val proposals = InMemoryProposalRepository()
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(
+            proposals, lists, inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-1" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggest("r-1")
         vm.suggest("r-1")
         advanceUntilIdle()
 
@@ -326,12 +352,125 @@ class ProposalViewModelTest {
         vm.reject("нет-предложения")
         assertNull(vm.state.value.error)
     }
+
+    @Test
+    fun `accept подтверждённой записи даёт ACTION_FAILED и ничего не создаёт`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб", confirmed = true))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1"))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.ACTION_FAILED, vm.state.value.error)
+        assertTrue(lists.lists().isEmpty())
+        assertTrue(lists.allItems().isEmpty())
+        assertEquals(ProposalStatus.PENDING, proposals.getById("p-1")!!.status)
+    }
+
+    @Test
+    fun `accept отсутствующей записи даёт ACTION_FAILED и ничего не создаёт`() = runTest {
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "нет-записи"))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(
+            proposals, lists, InMemoryInboxRepository(), RuleProposalGenerator(), this
+        )
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.ACTION_FAILED, vm.state.value.error)
+        assertTrue(lists.lists().isEmpty())
+        assertTrue(lists.allItems().isEmpty())
+        assertEquals(ProposalStatus.PENDING, proposals.getById("p-1")!!.status)
+    }
+
+    @Test
+    fun `сбой deleteItem в revert компенсируется: список и пункты на месте, Proposal ACCEPTED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        lists.failOnDeleteItemId = lists.itemsOf(listId).first().id
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(2, lists.itemsOf(lists.lists().single().id).size)
+        assertEquals(lists.lists().single().id, proposals.getById("p-1")!!.acceptedListId)
+    }
+
+    @Test
+    fun `сбой deleteList в revert компенсируется: список и пункты на месте, Proposal ACCEPTED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        lists.failOnDeleteList = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(2, lists.itemsOf(lists.lists().single().id).size)
+        assertEquals(lists.lists().single().id, proposals.getById("p-1")!!.acceptedListId)
+    }
+
+    @Test
+    fun `сбой update в revert компенсируется: список и пункты на месте, Proposal ACCEPTED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        proposals.failUpdate = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(2, lists.itemsOf(lists.lists().single().id).size)
+        assertEquals(lists.lists().single().id, proposals.getById("p-1")!!.acceptedListId)
+    }
 }
 
 private class FakeListRepository : ListRepository {
     private val listsStorage = mutableListOf<VoicePlanList>()
     private val itemsStorage = mutableListOf<ListItem>()
     var failOnItemIndex: Int = -1
+    var failOnDeleteItemId: String? = null
+    var failOnDeleteList: Boolean = false
 
     override suspend fun addList(name: String, kind: ListKind): VoicePlanList {
         val list = VoicePlanList(
@@ -415,15 +554,54 @@ private class FakeListRepository : ListRepository {
         listsStorage.firstOrNull { it.id == id }
 
     override suspend fun deleteList(id: String) {
+        if (failOnDeleteList) {
+            failOnDeleteList = false
+            throw IllegalStateException("deleteList failed")
+        }
         listsStorage.removeAll { it.id == id }
         itemsStorage.removeAll { it.listId == id }
     }
 
     override suspend fun deleteItem(id: String) {
+        if (id == failOnDeleteItemId) {
+            failOnDeleteItemId = null
+            throw IllegalStateException("deleteItem failed")
+        }
         itemsStorage.removeAll { it.id == id }
     }
 
     fun allItems(): List<ListItem> = itemsStorage.toList()
+}
+
+private class DelayedInboxRepository(
+    private val delegate: InMemoryInboxRepository
+) : InboxRepository {
+    override suspend fun add(recording: Recording) = delegate.add(recording)
+    override suspend fun all(): List<Recording> = delegate.all()
+    override suspend fun getById(id: String): Recording? {
+        delay(50)
+        return delegate.getById(id)
+    }
+    override suspend fun confirm(id: String) = delegate.confirm(id)
+    override suspend fun delete(id: String) = delegate.delete(id)
+}
+
+private class FailingUpdateProposalRepository : ProposalRepository {
+    private val delegate = InMemoryProposalRepository()
+    var failUpdate = false
+
+    override suspend fun add(proposal: Proposal) = delegate.add(proposal)
+    override suspend fun update(proposal: Proposal) {
+        if (failUpdate) {
+            failUpdate = false
+            throw IllegalStateException("update failed")
+        }
+        delegate.update(proposal)
+    }
+    override suspend fun getById(id: String): Proposal? = delegate.getById(id)
+    override suspend fun all(): List<Proposal> = delegate.all()
+    override suspend fun byRecording(recordingId: String): List<Proposal> =
+        delegate.byRecording(recordingId)
 }
 
 private class FailingProposalRepository : ProposalRepository {

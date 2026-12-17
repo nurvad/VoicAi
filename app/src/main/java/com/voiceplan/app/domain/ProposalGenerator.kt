@@ -11,7 +11,7 @@ class RuleProposalGenerator(
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) : ProposalGenerator {
 
-    private val delimiter = Regex("[,;\\n]|\\s+и\\s+")
+    private val delimiter = Regex("[,;\\n]|\\s+и\\s+", RegexOption.IGNORE_CASE)
     private val groceriesMarkers = listOf(
         "купить", "молоко", "хлеб", "продукт", "яйца", "творог", "кофе"
     )
@@ -26,7 +26,7 @@ class RuleProposalGenerator(
         val parts = splitParts(body)
         return if (label.type == ThoughtType.LIST && parts.size >= 2) {
             val kind = if (hasGroceriesMarkers(text)) ListKind.GROCERIES else ListKind.TASKS
-            val name = header.ifEmpty { defaultListName(kind) }
+            val name = header.ifEmpty { ProposalDefaults.defaultListName(kind) }
             listOf(
                 Proposal(
                     id = newId(),
@@ -65,11 +65,6 @@ class RuleProposalGenerator(
     private fun hasGroceriesMarkers(text: String): Boolean {
         val lower = text.lowercase()
         return groceriesMarkers.any { lower.contains(it) }
-    }
-
-    private fun defaultListName(kind: ListKind): String = when (kind) {
-        ListKind.GROCERIES -> "Покупки"
-        ListKind.TASKS -> "Дела"
     }
 
     companion object {
