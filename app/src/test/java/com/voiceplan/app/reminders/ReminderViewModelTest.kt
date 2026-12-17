@@ -789,14 +789,3 @@ private class LoggingAlarmScheduler(
         scheduled.add(reminder.id)
     }
 }
-
-    override fun cancel(id: String) {
-        if (throwOnCancel) throw IllegalStateException("cancel down")
-        scheduled.remove(id)
-    }
-
-    override fun reschedule(reminder: Reminder) {
-        if (throwOnSchedule) throw IllegalStateException("reschedule down")
-        scheduled.add(reminder.id)
-    }
-}
