@@ -254,3 +254,15 @@
 - `ProposalViewModel.kt:67-69` top-up учитывает предложения любых статусов (REJECTED не вернётся повторным suggest) — осознанно.
 - `ListRepository.kt:28` `getList` остался no-op дефолтом `= null`.
 - `ProposalViewModel.kt:74-86` ошибки `delete` в откате suggest глушатся (best-effort, KDoc не упоминает).
+
+---
+
+## Проход #33 (17.12.2026) — задача #20 (бэклог #19), ревью
+
+**Вердикт: OK.** compensate при переиспользовании списка даёт восстановленным пунктам позиции `max(position)+1, +2, …` по порядку `proposal.items`; при пересоздании — с 0; выбор ветки не изменён. Повторный сбой `deleteItem`: уцелевший свой пункт определяется по `recordingId` + тексту, копия не добавляется (дубля-сироты нет). Сбой `getList`/`itemsOf`/`deleteList`: новый список не создаётся, ошибка → SAVE_FAILED, Proposal остаётся ACCEPTED. `ListRepository.getList` дефолт → `: VoicePlanList? = throw UnsupportedOperationException()`; переопределён в InMemory/Room и всех тестовых фейках. KDoc `suggest`: best-effort откат (ошибки delete глушатся) и осознанный учёт REJECTED в top-up; KDoc compensate обновлён. Тесты 164 (160 + 4: позиции max+1.., позиции с 0, нет дубля при повторном сбое deleteItem, нет нового списка при сбое itemsOf/deleteList). Схема Room v5, манифест, UI/strings.xml, концепт не тронуты.
+
+### Дефекты (не блокеры)
+- `ProposalViewModel.kt:305-314` уцелевший свой пункт сохраняет старую позицию, восстановленный получает max+1 — если уцелел не первый пункт, порядок своих пунктов может развернуться (тест переживает первый пункт).
+- `ProposalViewModel.kt:295` при несовпадении recordingId у существующего acceptedListId создаётся новый список, старый остаётся (крайний случай).
+- `ProposalViewModelTest.kt:736` два сценария (itemsOf и deleteList) в одном @Test.
+- При сбое itemsOf/deleteList откат не доводится до конца: Proposal ACCEPTED, acceptedItemIds могут ссылаться на удалённые пункты (задокументировано в KDoc до транзакционного API).
