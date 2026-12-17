@@ -126,7 +126,9 @@ class ListViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                _state.update {
+                    if (it.error != UiError.LOAD_FAILED) it.copy(error = UiError.ACTION_FAILED) else it
+                }
                 return@launch
             }
             reload()
