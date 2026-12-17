@@ -299,3 +299,16 @@
 - `ListsScreen.kt:164-171` `when (group.source)` без else — исчерпывающий сейчас, но при добавлении значения ListSource сломает компиляцию (это скорее хорошо).
 - UI-ветка «пустое состояние при LOAD_FAILED» юнит-тестами не покрыта (Compose-экраны в проекте не тестируются).
 - `ListViewModel.kt:121-135` успешное действие с последующим reload→loadData сбрасывает LOAD_FAILED, даже если lists() в этот раз вернёт данные — осознанно.
+
+---
+
+## Проход #37 (17.12.2026) — задача #24 (хвосты и мелкий бэклог A–H), ревью
+
+**Вердикт: OK.** A) revert при несовпадении recordingId у acceptedListId сам ставит SAVE_FAILED и возвращается без compensate (нет двойного броска/перехвата); проверка до удаления acceptedItemIds; защитная проверка в compensate сохранена. B) `proposals.failUpdate = true` в старом тесте убран. C) KDoc revert/compensate — recordingId проверяется до удаления acceptedItemIds; защитная проверка compensate первая. D) `lists_unnamed` = «Без названия» в strings.xml, fallback по isBlank() в GroceriesTab и TaskListCard; VM.title не изменён. E) «Покупки»: top-level parentId==null, дети с отступом 24dp, сворачивание через collapsedItemIds/toggleCollapse/«Свернуть»/«Развернуть»; домен/VM не тронуты. F) ReminderViewModel: scheduler.cancel(id) ДО repository.update; сбой cancel → ACTION_FAILED и БД не тронута; сбой update после cancel → rescheduleQuietly в NonCancellable + SAVE_FAILED; rollbackUpdate удалён; тесты на оба сбоя. G) ReminderScreen: единая зона TimeZone.getDefault().toZoneId(), defaultDue = now(zone).plusHours(1), дата для DatePicker через atStartOfDay(ZoneOffset.UTC) с комментарием; dueAtMillis в той же zone. H) ListMapperTest: строковые значения enum в toEntity() («TASKS»/«MANUAL», «DONE»/«RECORDING») + обратный toDomain. Тесты 173 (172 + 1; ReminderViewModelTest 18, ProposalViewModelTest 33, ListMapperTest 5). Схема Room v5, манифест, зависимости, концепт не тронуты.
+
+### Дефекты (не блокеры)
+- `ProposalViewModel.kt:199-203` KDoc revert перечисляет проверки, но фактический код проверяет `status != ACCEPTED` раньше `recording == null || confirmed` (оба до мутаций; формулировка в KDoc не строго соответствует порядку).
+- `ProposalViewModelTest.kt:780` старый тест несовпадения использует FailingUpdateProposalRepository без active failUpdate (косметика).
+- `ReminderScreen.kt:55` TimeZone берётся через remember{} на композицию — при смене системной зоны во время открытого экрана дата в старой зоне до пересоздания.
+- `ReminderViewModel.kt:169-170` rescheduleQuietly в NonCancellable пробрасывает CancellationException из scheduler.schedule (крайне маловероятно, ветка несимметрична rollbackAdd).
+- UI-ветки GroceriesTab (иерархия/сворачивание) и fallback lists_unnamed юнит-тестами не покрыты (Compose-экраны в проекте не тестируются) — принятая граница покрытия.
