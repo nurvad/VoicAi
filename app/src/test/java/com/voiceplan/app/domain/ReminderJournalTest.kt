@@ -57,4 +57,51 @@ class ReminderJournalTest {
             ReminderJournal.parse("""[{"event":"fired","at":5},{"at":6}]""")
         )
     }
+
+    @Test
+    fun `parse пустого массива и пробелов не бросает`() {
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("[]"))
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse(" [ ] "))
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("   "))
+    }
+
+    @Test
+    fun `parse нескольких событий сохраняет порядок`() {
+        val raw = """[{"event":"scheduled","at":100},{"event":"fired","at":200},{"event":"discrepancy","at":200}]"""
+        assertEquals(
+            listOf(
+                ReminderJournal.scheduled(100L),
+                ReminderJournal.fired(200L),
+                ReminderJournal.discrepancy(200L)
+            ),
+            ReminderJournal.parse(raw)
+        )
+    }
+
+    @Test
+    fun `parse пропускает элементы без event или at и мусор между объектами`() {
+        val raw = """мусор [ {"event":"fired"} , {"at":10} , {"event":"scheduled","at":20} ] хвост"""
+        assertEquals(
+            listOf(ReminderJournal.scheduled(20L)),
+            ReminderJournal.parse(raw)
+        )
+    }
+
+    @Test
+    fun `parse не падает на незакрытой скобке и лишней закрывающей скобке вне объекта`() {
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("""[{"event":"fired","at":5"""))
+        assertEquals(
+            listOf(ReminderJournal.scheduled(7L)),
+            ReminderJournal.parse("""] } [{"event":"scheduled","at":7}]""")
+        )
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("[}"))
+    }
+
+    @Test
+    fun `parse не бросает исключений на произвольных строках`() {
+        val samples = listOf(null, "", "   ", "[]", "[", "}", "{", """[{"event":"fired","at":1}]""", "не-json", "[{}{}]")
+        for (sample in samples) {
+            ReminderJournal.parse(sample)
+        }
+    }
 }
