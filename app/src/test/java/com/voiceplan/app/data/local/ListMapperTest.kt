@@ -1,8 +1,10 @@
 package com.voiceplan.app.data.local
 
+import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
 import com.voiceplan.app.domain.ListKind
 import com.voiceplan.app.domain.ListSource
+import com.voiceplan.app.domain.VoicePlanList
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -79,5 +81,32 @@ class ListMapperTest {
             "i1", "l1", "p1", "Хлеб", "DONE", "RECORDING", 3, "r-1"
         ).toDomain()
         assertEquals(item, item.toEntity().toDomain())
+
+        val tasks = VoicePlanList(
+            id = "l2",
+            name = "Дела",
+            kind = ListKind.TASKS,
+            source = ListSource.MANUAL,
+            recordingId = null
+        )
+        val tasksEntity = tasks.toEntity()
+        assertEquals("TASKS", tasksEntity.kind)
+        assertEquals("MANUAL", tasksEntity.source)
+        assertEquals(tasks, tasksEntity.toDomain())
+
+        val done = ListItem(
+            id = "i2",
+            listId = "l2",
+            parentId = null,
+            text = "Позвонить",
+            state = ListItemState.DONE,
+            source = ListSource.RECORDING,
+            position = 2,
+            recordingId = "r-2"
+        )
+        val doneEntity = done.toEntity()
+        assertEquals("DONE", doneEntity.state)
+        assertEquals("RECORDING", doneEntity.source)
+        assertEquals(done, doneEntity.toDomain())
     }
 }

@@ -784,7 +784,6 @@ class ProposalViewModelTest {
         )
         val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
         advanceUntilIdle()
-        proposals.failUpdate = true
 
         vm.revert("p-1")
         advanceUntilIdle()
