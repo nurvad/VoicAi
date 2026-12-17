@@ -90,6 +90,22 @@ class RuleProposalGeneratorTest {
     }
 
     @Test
+    fun `LIST разбивается по слову и без учёта регистра`() {
+        val proposals = generator().propose(recording("Купить хлеб И молоко"))
+        val proposal = proposals.single()
+        assertEquals(ProposalType.LIST, proposal.type)
+        assertEquals(listOf("Купить хлеб", "молоко"), proposal.items)
+    }
+
+    @Test
+    fun `Индия внутри слова не делится`() {
+        val proposals = generator().propose(recording("Купить молоко, Индия"))
+        val proposal = proposals.single()
+        assertEquals(ProposalType.LIST, proposal.type)
+        assertEquals(listOf("Купить молоко", "Индия"), proposal.items)
+    }
+
+    @Test
     fun `без маркеров покупок список получает kind TASKS и имя по умолчанию`() {
         val proposals = generator().propose(recording("Список дел, позвонить, написать"))
         val proposal = proposals.single()
