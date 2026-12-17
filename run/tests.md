@@ -223,3 +223,14 @@
 
 ### Ограничения
 - Только CI-артефакты и содержимое main по REST API; локальная/функциональная проверка на устройстве не проводилась.
+
+## Проход #27 (17.12.2026) — задача #21, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `50044643937` (49761b83, финальный run-коммит) — success, https://github.com/nurvad/VoicAi/actions/runs/50044643937 ; run `50044139412` (12b41770, код, workflow_dispatch) — success. Исходный push-run `50043698564` (12b41770) — failure из-за сетевого флейка Robolectric (MavenArtifactFetcher IOException), перезапущен → success.
+- Артефакт `test-results` (31 297 б): **169 tests, 0 failures, 0 ignored**; ProposalViewModelTest 31, ListRepositoryTest 13, остальные без изменений (15 классов, сумма 169).
+- Артефакт `app-debug-apk`: внутри `app-debug.apk` 10 119 556 байт.
+- Дерево main (49761b83): путей android/... нет; AppDatabase version 5 (миграции 1_2…4_5, новых нет); AndroidManifest без `<uses-permission>`; коммит 12b41770 изменил только 4 main-файла + 3 тест-класса; gradle/strings.xml не менялись; токена/секретов нет.
+
+### Ограничения
+- Только GitHub API и артефакты CI; APK не устанавливался на устройство; code-search на секреты — индикативный (ghp_/github_pat_ → 0).
