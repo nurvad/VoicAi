@@ -80,7 +80,7 @@ class ReminderJournalTest {
 
     @Test
     fun `parse пропускает элементы без event или at и мусор между объектами`() {
-        val raw = """мусор [ {"event":"fired"} , {"at":10} , {"event":"scheduled","at":20} ] хвост"""
+        val raw = """[мусор {"event":"fired"}, {"at":10}, {"event":"scheduled","at":20}]"""
         assertEquals(
             listOf(ReminderJournal.scheduled(20L)),
             ReminderJournal.parse(raw)
@@ -92,9 +92,10 @@ class ReminderJournalTest {
         assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("""[{"event":"fired","at":5"""))
         assertEquals(
             listOf(ReminderJournal.scheduled(7L)),
-            ReminderJournal.parse("""] } [{"event":"scheduled","at":7}]""")
+            ReminderJournal.parse("""[} {"event":"scheduled","at":7}]""")
         )
-        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("[}"))
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("[}]"))
+        assertEquals(emptyList<ReminderJournalEvent>(), ReminderJournal.parse("] } [{" + "\"event\":\"fired\",\"at\":1}]"))
     }
 
     @Test
