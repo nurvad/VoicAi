@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
 class ReminderViewModel(
     private val repository: ReminderRepository,
     private val scope: CoroutineScope,
-    private val scheduler: AlarmScheduler
+    private val scheduler: AlarmScheduler,
+    private val now: () -> Long = System::currentTimeMillis
 ) {
     enum class UiError {
         SAVE_FAILED,
@@ -32,7 +33,8 @@ class ReminderViewModel(
     data class UiState(
         val reminders: List<Reminder> = emptyList(),
         val error: UiError? = null,
-        val validationError: ValidationError? = null
+        val validationError: ValidationError? = null,
+        val createdCount: Int = 0
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -54,12 +56,12 @@ class ReminderViewModel(
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val now = System.currentTimeMillis()
-        if (ReminderRules.pastDenial(dueAtMillisZoned, now) != null) {
+        clearErrors()
+        val currentTime = now()
+        if (ReminderRules.pastDenial(dueAtMillisZoned, currentTime) != null) {
             _state.update { it.copy(validationError = ValidationError.PAST_DUE) }
             return
         }
-        clearActionError()
         val state = ReminderRules.apply(ReminderState.SUGGESTED, ReminderRules.Transition.SCHEDULE)
             ?: return
         val reminder = Reminder(
@@ -70,8 +72,8 @@ class ReminderViewModel(
             timeZone = timeZone,
             method = method,
             state = state,
-            createdAt = now,
-            updatedAt = now
+            createdAt = currentTime,
+            updatedAt = currentTime
         )
         scope.launch {
             try {
@@ -82,8 +84,22 @@ class ReminderViewModel(
                 _state.update { it.copy(error = UiError.SAVE_FAILED) }
                 return@launch
             }
-            scheduler.schedule(reminder)
-            _state.update { it.copy(validationError = null, error = null) }
+            try {
+                scheduler.schedule(reminder)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                rollbackAdd(reminder.id)
+                _state.update { it.copy(error = UiError.SAVE_FAILED) }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    validationError = null,
+                    error = null,
+                    createdCount = it.createdCount + 1
+                )
+            }
             reload()
         }
     }
@@ -97,17 +113,33 @@ class ReminderViewModel(
     }
 
     private fun runAction(id: String, transition: ReminderRules.Transition) {
-        clearActionError()
+        clearErrors()
         scope.launch {
             try {
-                val current = repository.getById(id) ?: return@launch
-                val nextState = ReminderRules.apply(current.state, transition) ?: return@launch
+                val current = repository.getById(id)
+                if (current == null) {
+                    _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                    return@launch
+                }
+                val nextState = ReminderRules.apply(current.state, transition)
+                if (nextState == null) {
+                    _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                    return@launch
+                }
                 val updated = current.copy(
                     state = nextState,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = now()
                 )
                 repository.update(updated)
-                scheduler.cancel(id)
+                try {
+                    scheduler.cancel(id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    rollbackUpdate(current)
+                    _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                    return@launch
+                }
                 _state.update {
                     it.copy(reminders = it.reminders.map { r -> if (r.id == id) updated else r })
                 }
@@ -121,8 +153,26 @@ class ReminderViewModel(
         }
     }
 
-    private fun clearActionError() {
-        _state.update { if (it.error == UiError.ACTION_FAILED) it.copy(error = null) else it }
+    private suspend fun rollbackAdd(id: String) {
+        try {
+            repository.delete(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        }
+    }
+
+    private suspend fun rollbackUpdate(previous: Reminder) {
+        try {
+            repository.update(previous)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun clearErrors() {
+        _state.update { it.copy(error = null, validationError = null) }
     }
 
     private fun load() {
