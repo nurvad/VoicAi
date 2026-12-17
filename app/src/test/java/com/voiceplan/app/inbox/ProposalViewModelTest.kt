@@ -733,46 +733,121 @@ class ProposalViewModelTest {
     }
 
     @Test
-    fun `сбой itemsOf или deleteList в compensate не создаёт новый список`() = runTest {
-        // Сбой itemsOf в compensate: список не пересоздаётся, Proposal остаётся ACCEPTED.
-        val inboxA = InMemoryInboxRepository()
-        inboxA.add(recording("r-a", "Купить молоко, хлеб"))
-        val proposalsA = InMemoryProposalRepository()
-        proposalsA.add(proposal("p-a", "r-a", items = listOf("молоко", "хлеб")))
-        val listsA = FakeListRepository()
-        val vmA = ProposalViewModel(proposalsA, listsA, inboxA, RuleProposalGenerator(), this)
-        advanceUntilIdle()
-        vmA.accept("p-a")
-        advanceUntilIdle()
-        val oldListA = listsA.lists().single().id
-        listsA.failItemsOf = true
-        vmA.revert("p-a")
+    fun `compensate при переиспользовании списка с чужим пунктом упорядочивает уцелевший не первый пункт по proposal items`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
         advanceUntilIdle()
 
-        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vmA.state.value.error)
-        assertEquals(ProposalStatus.ACCEPTED, proposalsA.getById("p-a")!!.status)
-        assertEquals(1, listsA.lists().size)
-        assertEquals(oldListA, listsA.lists().single().id)
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        val manual = lists.addItem(listId, "Ручной пункт")!!
+        val bread = lists.itemsOf(listId).first { it.text == "хлеб" }
+        lists.failDeleteItemIds.add(bread.id)
 
-        // Сбой deleteList в compensate: список не пересоздаётся, Proposal остаётся ACCEPTED.
-        val inboxB = InMemoryInboxRepository()
-        inboxB.add(recording("r-b", "Купить молоко, хлеб"))
-        val proposalsB = InMemoryProposalRepository()
-        proposalsB.add(proposal("p-b", "r-b", items = listOf("молоко", "хлеб")))
-        val listsB = FakeListRepository()
-        val vmB = ProposalViewModel(proposalsB, listsB, inboxB, RuleProposalGenerator(), this)
-        advanceUntilIdle()
-        vmB.accept("p-b")
-        advanceUntilIdle()
-        val oldListB = listsB.lists().single().id
-        listsB.failDeleteListAlways = true
-        vmB.revert("p-b")
+        vm.revert("p-1")
         advanceUntilIdle()
 
-        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vmB.state.value.error)
-        assertEquals(ProposalStatus.ACCEPTED, proposalsB.getById("p-b")!!.status)
-        assertEquals(1, listsB.lists().size)
-        assertEquals(oldListB, listsB.lists().single().id)
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(listId, lists.lists().single().id)
+        assertTrue(lists.allItems().any { it.id == manual.id })
+
+        val items = lists.itemsOf(listId)
+        val foreign = items.filter { it.id == manual.id }
+        val own = items.filter { it.recordingId == "r-1" }
+        assertEquals(listOf("молоко", "хлеб"), own.map { it.text })
+        assertTrue(own.zipWithNext().all { (a, b) -> a.position < b.position })
+        assertTrue(own.none { o -> foreign.any { f -> f.position == o.position } })
+        assertEquals(manual.position + 1, own.first().position)
+        assertEquals(manual.position + 2, own.last().position)
+        assertEquals(own.map { it.id }, accepted.acceptedItemIds)
+    }
+
+    @Test
+    fun `compensate при несовпадении recordingId у acceptedListId не создаёт новый список и не трогает чужой`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val lists = FakeListRepository()
+        val foreignList = lists.addRecordingList("Чужой", ListKind.GROCERIES, "r-другой")
+        val foreignItem = lists.addRecordingItem(foreignList.id, "Чужой пункт", "r-другой", 0)!!
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(
+            proposal("p-1", "r-1", items = listOf("молоко", "хлеб"), status = ProposalStatus.ACCEPTED)
+                .copy(acceptedListId = foreignList.id, acceptedItemIds = emptyList())
+        )
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+        proposals.failUpdate = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(foreignList.id, lists.lists().single().id)
+        val foreignItems = lists.itemsOf(foreignList.id)
+        assertEquals(listOf(foreignItem.id), foreignItems.map { it.id })
+        assertEquals("r-другой", foreignItems.single().recordingId)
+        assertEquals(foreignList.id, accepted.acceptedListId)
+    }
+
+    @Test
+    fun `сбой itemsOf в compensate не создаёт новый список`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-a", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-a", "r-a", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+        vm.accept("p-a")
+        advanceUntilIdle()
+        val oldList = lists.lists().single().id
+        lists.failItemsOf = true
+        vm.revert("p-a")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-a")!!.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(oldList, lists.lists().single().id)
+    }
+
+    @Test
+    fun `сбой deleteList в compensate восстанавливает пункты в существующем списке с позиций 0`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-b", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-b", "r-b", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+        vm.accept("p-b")
+        advanceUntilIdle()
+        val oldList = lists.lists().single().id
+        lists.failDeleteListAlways = true
+        vm.revert("p-b")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        val accepted = proposals.getById("p-b")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(oldList, lists.lists().single().id)
+        val restored = lists.itemsOf(oldList)
+        assertEquals(listOf("молоко", "хлеб"), restored.map { it.text })
+        assertEquals(listOf(0, 1), restored.map { it.position })
+        assertEquals(oldList, accepted.acceptedListId)
+        assertEquals(restored.map { it.id }, accepted.acceptedItemIds)
     }
 }
 
@@ -952,6 +1027,13 @@ private class FakeListRepository : ListRepository {
     }
 
     fun allItems(): List<ListItem> = itemsStorage.toList()
+
+    override suspend fun updateItemPosition(itemId: String, position: Int) {
+        val index = itemsStorage.indexOfFirst { it.id == itemId }
+        if (index != -1) {
+            itemsStorage[index] = itemsStorage[index].copy(position = position)
+        }
+    }
 }
 
 private class DelayedInboxRepository(
