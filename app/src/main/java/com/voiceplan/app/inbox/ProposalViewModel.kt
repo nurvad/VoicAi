@@ -209,17 +209,18 @@ class ProposalViewModel(
                     return@launch
                 }
                 try {
-                    proposal.acceptedItemIds.forEach { listRepository.deleteItem(it) }
                     val listId = proposal.acceptedListId
-                    if (listId != null) {
-                        val list = listRepository.getList(listId)
-                        if (
-                            list != null &&
-                            list.recordingId == proposal.recordingId &&
-                            listRepository.itemsOf(listId).isEmpty()
-                        ) {
-                            listRepository.deleteList(listId)
-                        }
+                    val list = if (listId != null) listRepository.getList(listId) else null
+                    if (list != null && list.recordingId != proposal.recordingId) {
+                        throw IllegalStateException("acceptedListId belongs to another recording")
+                    }
+                    proposal.acceptedItemIds.forEach { listRepository.deleteItem(it) }
+                    if (
+                        list != null &&
+                        list.recordingId == proposal.recordingId &&
+                        listRepository.itemsOf(listId!!).isEmpty()
+                    ) {
+                        listRepository.deleteList(listId)
                     }
                     proposalRepository.update(
                         proposal.copy(
@@ -262,9 +263,11 @@ class ProposalViewModel(
      * Если deleteItem своего пункта снова не удалил его (пункт уцелел), копия текста не добавляется:
      * присутствие своих пунктов проверяется по списку (recordingId/текст), дубля-сироты с recordingId
      * не возникает.
-     * Если getList(acceptedListId) вернул список с другим recordingId, список не изменяется и не
-     * удаляется, новый список не создаётся — compensate бросает исключение, revert завершается
-     * SAVE_FAILED, Proposal остаётся ACCEPTED.
+     * Если getList(acceptedListId) вернул список с другим recordingId, он проверяется
+     * ДО удаления каких-либо acceptedItemIds (и в revert, и в compensate): в этом случае
+     * ни один пункт не удаляется, чужой список не изменяется и не удаляется, новый список не
+     * создаётся — compensate бросает исключение, revert завершается SAVE_FAILED, Proposal
+     * остаётся ACCEPTED.
      * Если deleteList в revert упал, список не удалён, а свои пункты уже удалены — compensate
      * переиспользует существующий список как целевой и восстанавливает свои пункты с позиций 0.. по
      * порядку proposal.items, обновляет Proposal (acceptedListId/acceptedItemIds); новый список не
@@ -272,9 +275,17 @@ class ProposalViewModel(
      * При сбое getList/itemsOf откат не доводится до конца: исключение пробрасывается наружу,
      * revert завершается SAVE_FAILED, Proposal остаётся ACCEPTED, acceptedItemIds могут ссылаться
      * на удалённые пункты — осознанное ограничение до появления транзакционного API.
+     * Уцелевший свой пункт (recordingId == proposal.recordingId), не сматченный ни с одним
+     * элементом proposal.items, не переставляется (сохраняет прежнюю позицию), не дублируется и не
+     * попадает в acceptedItemIds; из-за него список не удаляется и не пересоздаётся.
      * Ограничение: восстановленные пункты получают новые id и состояние OPEN (DONE-отметки теряются).
      */
     private suspend fun compensate(proposal: Proposal) {
+        val existingListId = proposal.acceptedListId
+        val existing = if (existingListId != null) listRepository.getList(existingListId) else null
+        if (existing != null && existing.recordingId != proposal.recordingId) {
+            throw IllegalStateException("acceptedListId belongs to another recording")
+        }
         proposal.acceptedItemIds.forEach { id ->
             try {
                 listRepository.deleteItem(id)
@@ -290,19 +301,12 @@ class ProposalViewModel(
         var targetList: VoicePlanList? = null
         var basePosition = 0
         var survivingOwn: List<ListItem> = emptyList()
-        val existingListId = proposal.acceptedListId
-        if (existingListId != null) {
-            val existing = listRepository.getList(existingListId)
-            if (existing != null) {
-                if (existing.recordingId != proposal.recordingId) {
-                    throw IllegalStateException("acceptedListId belongs to another recording")
-                }
-                val remaining = listRepository.itemsOf(existingListId)
-                val foreign = remaining.filter { it.recordingId != proposal.recordingId }
-                survivingOwn = remaining.filter { it.recordingId == proposal.recordingId }
-                targetList = existing
-                basePosition = (foreign.maxOfOrNull { it.position } ?: -1) + 1
-            }
+        if (existing != null) {
+            val remaining = listRepository.itemsOf(existingListId!!)
+            val foreign = remaining.filter { it.recordingId != proposal.recordingId }
+            survivingOwn = remaining.filter { it.recordingId == proposal.recordingId }
+            targetList = existing
+            basePosition = (foreign.maxOfOrNull { it.position } ?: -1) + 1
         }
         val target = targetList ?: listRepository.addRecordingList(
             proposal.name,
