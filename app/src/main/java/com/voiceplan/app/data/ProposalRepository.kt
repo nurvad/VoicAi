@@ -10,7 +10,7 @@ interface ProposalRepository {
     suspend fun getById(id: String): Proposal?
     suspend fun all(): List<Proposal>
     suspend fun byRecording(recordingId: String): List<Proposal>
-    suspend fun delete(id: String) {}
+    suspend fun delete(id: String) = throw UnsupportedOperationException()
 }
 
 class InMemoryProposalRepository : ProposalRepository {
