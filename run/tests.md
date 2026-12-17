@@ -234,3 +234,14 @@
 
 ### Ограничения
 - Только GitHub API и артефакты CI; APK не устанавливался на устройство; code-search на секреты — индикативный (ghp_/github_pat_ → 0).
+
+## Проход #28 (17.12.2026) — задача #22, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `50048397112` (d88f7c50, код) — success, https://github.com/nurvad/VoicAi/actions/runs/50048397112 ; run `50049397748` (6fb014b, run/log.md) — success, https://github.com/nurvad/VoicAi/actions/runs/50049397748 ; шаги Build debug APK и Run unit tests — success.
+- Артефакт `test-results` (id 17114645301): **171 tests, 0 failures, 0 ignored**; ProposalViewModelTest 33, остальные без изменений (15 классов, сумма 171). В run-коммите те же 171/0/0.
+- Артефакт `app-debug-apk` (id 17113370352): внутри `app-debug.apk` 10 119 556 байт.
+- Дерево main: путей android/... нет; AppDatabase version 5 (миграции 1_2…4_5, новых нет); AndroidManifest без `<uses-permission>`; коммит d88f7c50 изменил ProposalViewModel.kt, ProposalViewModelTest.kt, run/log.md, run/tasks.md — gradle-файлы, android.yml, strings.xml не менялись; токена/секретов нет.
+
+### Ограничения
+- Только GitHub API и артефакты CI; полного аудита истории на секреты не было; APK не устанавливался.
