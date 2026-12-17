@@ -133,17 +133,24 @@ class ListViewModelTest {
             kind = ListKind.GROCERIES,
             source = ListSource.MANUAL
         )
+        val recorded = VoicePlanList(
+            id = "l3",
+            name = "Из записи",
+            kind = ListKind.GROCERIES,
+            source = ListSource.RECORDING
+        )
         val items = listOf(
             ListItem("i2", "l1", null, "Хлеб", ListItemState.DONE, ListSource.MANUAL, 1),
             ListItem("i1", "l1", null, "Молоко", ListItemState.OPEN, ListSource.MANUAL, 0),
-            ListItem("i3", "l2", null, "Сыр", ListItemState.OPEN, ListSource.MANUAL, 0)
+            ListItem("i3", "l2", null, "Сыр", ListItemState.OPEN, ListSource.MANUAL, 0),
+            ListItem("i4", "l3", null, "Йогурт", ListItemState.OPEN, ListSource.RECORDING, 0)
         )
-        val repository = SeededListRepository(listOf(products, dinner), items)
+        val repository = SeededListRepository(listOf(products, dinner, recorded), items)
         val viewModel = ListViewModel(repository, this)
         advanceUntilIdle()
 
         val groups = viewModel.state.value.groceryGroups
-        assertEquals(2, groups.size)
+        assertEquals(3, groups.size)
         assertTrue(groups.none { it.key == "manual" })
 
         val first = groups.first { it.listId == "l1" }
@@ -162,6 +169,14 @@ class ListViewModelTest {
         assertEquals(1, second.totalCount)
         assertEquals(1, second.openCount)
         assertEquals(0, second.doneCount)
+
+        val recordedGroup = groups.first { it.listId == "l3" }
+        assertEquals("list:l3", recordedGroup.key)
+        assertEquals("Из записи", recordedGroup.title)
+        assertEquals(ListSource.RECORDING, recordedGroup.source)
+        assertEquals(1, recordedGroup.totalCount)
+        assertEquals(1, recordedGroup.openCount)
+        assertEquals(0, recordedGroup.doneCount)
     }
 
     @Test
@@ -302,6 +317,29 @@ class ListViewModelTest {
         viewModel.addItem(listId, "Молоко")
         advanceUntilIdle()
         assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `при LOAD_FAILED неудачное действие не затирает ошибку`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+
+        repository.failLists = true
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+
+        repository.failActions = true
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+
+        repository.failLists = false
+        repository.failActions = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.error)
     }
 }
 

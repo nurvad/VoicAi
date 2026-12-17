@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
+import com.voiceplan.app.domain.ListSource
 import com.voiceplan.app.domain.VoicePlanList
 
 @Composable
@@ -89,7 +90,7 @@ fun ListsScreen(viewModel: ListViewModel) {
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            if (isEmpty) {
+            if (isEmpty && state.error != ListViewModel.UiError.LOAD_FAILED) {
                 Column {
                     Text(
                         text = stringResource(R.string.lists_empty),
@@ -102,7 +103,7 @@ fun ListsScreen(viewModel: ListViewModel) {
                         Text(stringResource(R.string.lists_new_list))
                     }
                 }
-            } else {
+            } else if (!isEmpty) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Button(
                         onClick = { showNewListDialog = true },
@@ -159,6 +160,14 @@ private fun GroceriesTab(
                     Text(
                         text = group.title,
                         style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = when (group.source) {
+                            ListSource.MANUAL -> stringResource(R.string.lists_source_manual)
+                            ListSource.RECORDING -> stringResource(R.string.lists_source_recording)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = stringResource(
