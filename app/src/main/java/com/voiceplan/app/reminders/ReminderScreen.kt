@@ -2,6 +2,15 @@
 
 package com.voiceplan.app.reminders
 
+import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +35,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,10 +45,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderJournal
 import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderState
 import java.time.Instant
@@ -52,11 +68,42 @@ import java.util.TimeZone
 @Composable
 fun ReminderScreen(viewModel: ReminderViewModel) {
     val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var canScheduleExact by remember { mutableStateOf(context.canScheduleExactAlarms()) }
+    var waitingSettings by remember { mutableStateOf(false) }
     val zone: ZoneId = remember { TimeZone.getDefault().toZoneId() }
     val defaultDue = remember { LocalDateTime.now(zone).plusHours(1) }
     val defaultDateMillis = remember {
         // DatePickerState оперирует UTC-миллисами начала суток: дату переводим через UTC.
         defaultDue.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* результат запроса разрешения уведомлений */ }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canScheduleExact = context.canScheduleExactAlarms()
+                if (waitingSettings) {
+                    waitingSettings = false
+                    viewModel.resume()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     var text by rememberSaveable { mutableStateOf("") }
@@ -149,6 +196,35 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
             modifier = Modifier.padding(top = 8.dp)
         ) {
             Text(stringResource(R.string.reminders_add))
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.reminders_exact_status,
+                    if (canScheduleExact) {
+                        stringResource(R.string.reminders_exact_value_exact)
+                    } else {
+                        stringResource(R.string.reminders_exact_value_simplified)
+                    }
+                ),
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (!canScheduleExact) {
+                OutlinedButton(
+                    onClick = {
+                        waitingSettings = true
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                    }
+                ) {
+                    Text(stringResource(R.string.reminders_exact_settings_button))
+                }
+            }
         }
         if (state.validationError == ReminderViewModel.ValidationError.PAST_DUE) {
             Text(
@@ -296,6 +372,15 @@ private fun ReminderCard(
                     style = MaterialTheme.typography.labelMedium
                 )
             }
+            Text(
+                text = stringResource(
+                    R.string.reminders_journal_summary,
+                    reminder.journal.count { it.event == ReminderJournal.EVENT_SCHEDULED },
+                    reminder.journal.count { it.event == ReminderJournal.EVENT_FIRED },
+                    reminder.journal.count { it.event == ReminderJournal.EVENT_DISCREPANCY }
+                ),
+                style = MaterialTheme.typography.labelSmall
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -320,6 +405,12 @@ private fun ReminderCard(
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val DUE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+
+private fun Context.canScheduleExactAlarms(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    return manager.canScheduleExactAlarms()
+}
 
 private fun formatDue(reminder: Reminder): String {
     val zone = try {

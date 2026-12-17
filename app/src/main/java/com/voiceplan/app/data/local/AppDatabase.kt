@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReminderEntity::class,
         ProposalEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -103,6 +103,14 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_proposals_recordingId` ON `proposals` (`recordingId`)"
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE reminders ADD COLUMN journal TEXT NOT NULL DEFAULT '[]'"
                 )
             }
         }

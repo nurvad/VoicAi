@@ -86,6 +86,14 @@
     <string name="reminders_state_fired">Сработало</string>
     <string name="reminders_state_done">Сделано</string>
     <string name="reminders_state_cancelled">Отменено</string>
+    <string name="reminders_exact_status">Точность будильника: %1$s</string>
+    <string name="reminders_exact_value_exact">точный</string>
+    <string name="reminders_exact_value_simplified">упрощённый</string>
+    <string name="reminders_exact_settings_button">Настроить</string>
+    <string name="reminders_journal_summary">Журнал: поставлено %1$d · сработало %2$d · расхождений %3$d</string>
+    <string name="reminders_notification_title">Напоминание</string>
+    <string name="reminders_channel_routine">Напоминания</string>
+    <string name="reminders_channel_critical">Критичные напоминания</string>
     <string name="inbox_propose">Предложить разбор</string>
     <string name="proposal_signature">предложение · правила v1</string>
     <string name="proposal_accept">Принять</string>

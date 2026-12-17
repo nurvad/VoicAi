@@ -1,6 +1,7 @@
 package com.voiceplan.app.data.local
 
 import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderJournal
 import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderState
 
@@ -25,7 +26,8 @@ fun Reminder.toEntity(): ReminderEntity = ReminderEntity(
     method = method.name,
     state = state.name,
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    journal = ReminderJournal.encode(journal)
 )
 
 fun ReminderEntity.toDomain(): Reminder = Reminder(
@@ -37,5 +39,6 @@ fun ReminderEntity.toDomain(): Reminder = Reminder(
     method = parseReminderMethod(method),
     state = parseReminderState(state),
     createdAt = createdAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    journal = ReminderJournal.parse(journal)
 )
