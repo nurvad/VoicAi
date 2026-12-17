@@ -1,0 +1,338 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.voiceplan.app.reminders
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.voiceplan.app.R
+import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderMethod
+import com.voiceplan.app.domain.ReminderState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.TimeZone
+
+@Composable
+fun ReminderScreen(viewModel: ReminderViewModel) {
+    val state by viewModel.state.collectAsState()
+    val zone: ZoneId = remember { TimeZone.getDefault().toZoneId() }
+    val todayUtcMillis = remember {
+        LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val defaultTime = remember { LocalTime.now().plusHours(1) }
+
+    var text by rememberSaveable { mutableStateOf("") }
+    var dateMillis by rememberSaveable { mutableStateOf(todayUtcMillis) }
+    var hour by rememberSaveable { mutableStateOf(defaultTime.hour) }
+    var minute by rememberSaveable { mutableStateOf(defaultTime.minute) }
+    var method by rememberSaveable { mutableStateOf(ReminderMethod.ROUTINE) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val date = remember(dateMillis) {
+        Instant.ofEpochMilli(dateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    }
+    val dueAtMillis = remember(date, hour, minute, zone) {
+        LocalDateTime.of(date, LocalTime.of(hour, minute))
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.reminders_new),
+            style = MaterialTheme.typography.titleMedium
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            placeholder = { Text(stringResource(R.string.reminders_text_placeholder)) }
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(date.format(DATE_FORMAT) + " · " + stringResource(R.string.reminders_date))
+            }
+            OutlinedButton(
+                onClick = { showTimePicker = true },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    LocalTime.of(hour, minute).format(TIME_FORMAT) + " · " +
+                        stringResource(R.string.reminders_time)
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = method == ReminderMethod.CRITICAL,
+                onClick = { method = ReminderMethod.CRITICAL },
+                label = { Text(stringResource(R.string.reminders_method_critical)) }
+            )
+            FilterChip(
+                selected = method == ReminderMethod.ROUTINE,
+                onClick = { method = ReminderMethod.ROUTINE },
+                label = { Text(stringResource(R.string.reminders_method_routine)) }
+            )
+        }
+        Button(
+            onClick = {
+                viewModel.create(text, dueAtMillis, zone.id, method)
+                text = ""
+            },
+            enabled = text.isNotBlank(),
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Text(stringResource(R.string.reminders_add))
+        }
+        if (state.validationError == ReminderViewModel.ValidationError.PAST_DUE) {
+            Text(
+                text = stringResource(R.string.reminders_validation_past),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (state.error == ReminderViewModel.UiError.LOAD_FAILED) {
+            Text(
+                text = stringResource(R.string.reminders_error_load),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Button(
+                onClick = viewModel::retry,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(stringResource(R.string.reminders_retry))
+            }
+        }
+        if (state.error == ReminderViewModel.UiError.SAVE_FAILED) {
+            Text(
+                text = stringResource(R.string.reminders_error_save),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (state.error == ReminderViewModel.UiError.ACTION_FAILED) {
+            Text(
+                text = stringResource(R.string.reminders_error_action),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (state.reminders.isEmpty()) {
+            Text(
+                text = stringResource(R.string.reminders_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                items(state.reminders, key = { it.id }) { reminder ->
+                    ReminderCard(
+                        reminder = reminder,
+                        onComplete = { viewModel.complete(reminder.id) },
+                        onCancel = { viewModel.cancel(reminder.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { dateMillis = it }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.reminders_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.reminders_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = hour,
+            initialMinute = minute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text(stringResource(R.string.reminders_time)) },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        hour = timePickerState.hour
+                        minute = timePickerState.minute
+                        showTimePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.reminders_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text(stringResource(R.string.reminders_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ReminderCard(
+    reminder: Reminder,
+    onComplete: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = formatDue(reminder),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = reminder.text,
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(stateLabel(reminder.state)),
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Text(
+                    text = stringResource(methodLabel(reminder.method)),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onComplete,
+                    enabled = reminder.state == ReminderState.SET || reminder.state == ReminderState.FIRED
+                ) {
+                    Text(stringResource(R.string.reminders_done))
+                }
+                TextButton(
+                    onClick = onCancel,
+                    enabled = reminder.state == ReminderState.SUGGESTED || reminder.state == ReminderState.SET
+                ) {
+                    Text(stringResource(R.string.reminders_cancel_action))
+                }
+            }
+        }
+    }
+}
+
+private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val DUE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+
+private fun formatDue(reminder: Reminder): String {
+    val zone = try {
+        ZoneId.of(reminder.timeZone)
+    } catch (e: Exception) {
+        ZoneId.systemDefault()
+    }
+    return Instant.ofEpochMilli(reminder.dueAtMillisZoned)
+        .atZone(zone)
+        .format(DUE_FORMAT)
+}
+
+private fun stateLabel(state: ReminderState): Int = when (state) {
+    ReminderState.SUGGESTED -> R.string.reminders_state_suggested
+    ReminderState.SET -> R.string.reminders_state_set
+    ReminderState.FIRED -> R.string.reminders_state_fired
+    ReminderState.DONE -> R.string.reminders_state_done
+    ReminderState.CANCELLED -> R.string.reminders_state_cancelled
+}
+
+private fun methodLabel(method: ReminderMethod): Int = when (method) {
+    ReminderMethod.CRITICAL -> R.string.reminders_method_critical
+    ReminderMethod.ROUTINE -> R.string.reminders_method_routine
+}
