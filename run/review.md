@@ -312,3 +312,15 @@
 - `ReminderScreen.kt:55` TimeZone берётся через remember{} на композицию — при смене системной зоны во время открытого экрана дата в старой зоне до пересоздания.
 - `ReminderViewModel.kt:169-170` rescheduleQuietly в NonCancellable пробрасывает CancellationException из scheduler.schedule (крайне маловероятно, ветка несимметрична rollbackAdd).
 - UI-ветки GroceriesTab (иерархия/сворачивание) и fallback lists_unnamed юнит-тестами не покрыты (Compose-экраны в проекте не тестируются) — принятая граница покрытия.
+
+---
+
+## Проход #38 (17.12.2026) — задача #25 (реальный AlarmManager), ревью
+
+**Вердикт: BLOCK.** В `ReminderFireHandler.kt:27` журнал перезаписывался: `journal = ReminderJournal.onFired(...)` вместо дописывания — событие «поставлено» (`scheduled`) терялось после срабатывания; тест `ReminderReceiverTest` фиксировал это как норму. Тесты 199/199, CI 50072447709 success; коммиты fcbd5672/3ffae1fa. Прочие замечания (не блокеры): try/catch в корутине AlarmReceiver, per-item try в ReminderResumer, data=package: и ActivityNotFoundException при открытии ACTION_REQUEST_SCHEDULE_EXACT_ALARM, тест EXTRA_TEXT с отличным текстом, проверки intent у operation/showIntent, тест resume(), hashCode-коллизия id.
+
+---
+
+## Проход #39 (17.12.2026) — задача #25 (реальный AlarmManager), повторное ревью
+
+**Вердикт: OK.** `a7e23b73`, CI run 50074377212 success, 208/208 тестов. Блокер закрыт: `ReminderFireHandler.kt:27` — `journal = reminder.journal + ReminderJournal.onFired(...)`; тесты: `[scheduled]` → `[scheduled, fired]`, при задержке 61 с → `[scheduled, fired, discrepancy]`, повторный fire для FIRED — без изменений и без уведомления, неизвестный id — без записи. Закрыты: try/catch корутины AlarmReceiver (CancellationException пробрасывается, finally finish), per-item try в ReminderResumer, Intent с data package: и ActivityNotFoundException + строка reminders_exact_settings_error, EXTRA_TITLE/EXTRA_TEXT раздельно, проверки operation/showIntent/cancel CRITICAL, resume() успех/ошибка, reload() не затирает ACTION_FAILED. Замечания (не блокеры): runCatching в ReminderResumer глотает CancellationException; проглоченное исключение в AlarmReceiver без Log.w; hashCode id (приемлемо для v1). Границы: без сторонних ASR/сети/USE_EXACT_ALARM, интерфейс AlarmScheduler не изменён. Тест на устройстве — отдельный этап.

@@ -267,3 +267,16 @@
 
 ### Ограничения
 - Функциональный прогон на устройстве/эмуляторе не выполнялся; проверка по CI и артефактам.
+
+## Проход #40 (17.12.2026) — задача #25 (реальный AlarmManager), CI и устройство
+
+**Статус: ожидание прогона на устройстве.** CI-часть — PASS; прогон на реальном устройстве выполняет человек (APK установит сам, результат сообщит).
+- CI run `50074377212` — success, https://github.com/nurvad/VoicAi/actions/runs/50074377212 ; шаги Build debug APK и Run unit tests — success.
+- Тесты: **208/208**, failures=0, ignored=0 (пакет alarms — 23; было 173, добавлено 35: AlarmPlannerTest, AlarmManagerSchedulerTest, ReminderResumerTest, ReminderReceiverTest, ReminderJournalTest, ReminderMapperTest +2, AppDatabaseMigrationTest v5→v6, ReminderViewModelTest +3).
+- Артефакт `app-debug-apk` (id 17125249983): 9 717 991 байт.
+- Дерево main (a7e23b73): AppDatabase version 6 (добавлена MIGRATION_5_6), манифест: POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, SCHEDULE_EXACT_ALARM (без USE_EXACT_ALARM); receiver AlarmReceiver exported=false; сторонних ASR/сети/зависимостей нет; токена/секретов нет.
+- Проверка кодировки (17.12.2026): файлы репозитория без искажений; у 8 сообщений коммитов искажена кодировка (см. PROJECT.md §9, run/log.md) — не влияет на содержимое, история не переписывается.
+- План прогона на устройстве (Xiaomi eeemylqsukr8di89, Android 14): установка APK; POST_NOTIFICATIONS/SCHEDULE_EXACT_ALARM; CRITICAL → setAlarmClock в dumpsys alarm и уведомление VISIBILITY_PRIVATE; ROUTINE exact/inexact; Doze (force-idle); reboot (перестановка SET из Room); смена часового пояса; discrepancy >60 с; ограничения MIUI. Результат — после сообщения человека.
+
+### Ограничения
+- Прогон на устройстве не выполнялся оркестратором — человек устанавливает APK и сообщит результат.
