@@ -10,15 +10,15 @@ class AlarmPlannerTest {
     fun `критичное всегда выбирает setAlarmClock`() {
         assertEquals(
             AlarmMode.ALARM_CLOCK,
-            AlarmPlanner.modeFor(ReminderMethod.CRITICAL, sdk = 34, canExact = false)
+            AlarmPlanner.modeFor(ReminderMethod.CRITICAL, 34, false)
         )
         assertEquals(
             AlarmMode.ALARM_CLOCK,
-            AlarmPlanner.modeFor(ReminderMethod.CRITICAL, sdk = 34, canExact = true)
+            AlarmPlanner.modeFor(ReminderMethod.CRITICAL, 34, true)
         )
         assertEquals(
             AlarmMode.ALARM_CLOCK,
-            AlarmPlanner.modeFor(ReminderMethod.CRITICAL, sdk = 26, canExact = false)
+            AlarmPlanner.modeFor(ReminderMethod.CRITICAL, 26, false)
         )
     }
 
@@ -26,11 +26,11 @@ class AlarmPlannerTest {
     fun `рутинное на 31+ с granted точности выбирает точный`() {
         assertEquals(
             AlarmMode.EXACT,
-            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, sdk = 31, canExact = true)
+            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, 31, true)
         )
         assertEquals(
             AlarmMode.EXACT,
-            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, sdk = 34, canExact = true)
+            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, 34, true)
         )
     }
 
@@ -38,11 +38,11 @@ class AlarmPlannerTest {
     fun `рутинное на 31+ без точности выбирает упрощённый`() {
         assertEquals(
             AlarmMode.INEXACT,
-            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, sdk = 31, canExact = false)
+            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, 31, false)
         )
         assertEquals(
             AlarmMode.INEXACT,
-            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, sdk = 34, canExact = false)
+            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, 34, false)
         )
     }
 
@@ -50,11 +50,11 @@ class AlarmPlannerTest {
     fun `рутинное до 31 выбирает точный независимо от флага точности`() {
         assertEquals(
             AlarmMode.EXACT,
-            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, sdk = 26, canExact = true)
+            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, 26, true)
         )
         assertEquals(
             AlarmMode.EXACT,
-            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, sdk = 30, canExact = false)
+            AlarmPlanner.modeFor(ReminderMethod.ROUTINE, 30, false)
         )
     }
 }
