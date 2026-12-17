@@ -14,6 +14,7 @@ import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,6 +52,41 @@ class ReminderReceiverTest {
         receiver.handle(Intent(Intent.ACTION_BOOT_COMPLETED), resumer, fireHandler(context, repo))
 
         assertEquals(setOf("set"), scheduler.scheduledIds)
+    }
+
+    @Test
+    fun `BOOT с просроченным SET переводит его в FIRED с уведомлением`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        ReminderNotifier.ensureChannels(context)
+        val repo = InMemoryReminderRepository()
+        val fixedNow = 1_800_000_000_000L
+        val id = "overdue-boot"
+        repo.add(
+            reminder(
+                id,
+                fixedNow - 1_000L,
+                ReminderState.SET,
+                text = "Позвонить маме",
+                journal = listOf(ReminderJournal.scheduled(1_000L))
+            )
+        )
+        val scheduler = InMemoryAlarmScheduler()
+        val fire = ReminderFireHandler(repo, ReminderNotifier(context)::notify, now = { fixedNow })
+        val resumer = ReminderResumer(repo, scheduler, fire, now = { fixedNow })
+        val receiver = AlarmReceiver()
+
+        receiver.handle(Intent(Intent.ACTION_BOOT_COMPLETED), resumer, fire)
+
+        assertTrue(scheduler.scheduledIds.isEmpty())
+        val stored = repo.getById(id)!!
+        assertEquals(ReminderState.FIRED, stored.state)
+        assertEquals(
+            listOf(ReminderJournal.EVENT_SCHEDULED, ReminderJournal.EVENT_FIRED),
+            stored.journal.map { it.event }
+        )
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("Позвонить маме", shown.extras.getString(Notification.EXTRA_TEXT))
     }
 
     @Test

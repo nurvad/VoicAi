@@ -14,6 +14,9 @@ import com.voiceplan.app.domain.Reminder
  * Реальный планировщик на AlarmManager поверх доменного интерфейса AlarmScheduler.
  * requestCode детерминированно выводится из id напоминания, PendingIntent нацелен
  * на явный компонент AlarmReceiver с action и extra reminderId.
+ * CRITICAL использует setAlarmClock только при доступной точности (API 31+ и
+ * canScheduleExactAlarms); без разрешения — inexact-fallback setAndAllowWhileIdle,
+ * чтобы напоминание не терялось и не бросалось SecurityException.
  */
 class AlarmManagerScheduler(private val context: Context) : AlarmScheduler {
     private val alarmManager =
@@ -21,16 +24,25 @@ class AlarmManagerScheduler(private val context: Context) : AlarmScheduler {
 
     override fun schedule(reminder: Reminder) {
         val operation = firePendingIntent(reminder.id)
+        val exactAllowed = canScheduleExactAlarms()
         val mode = AlarmPlanner.modeFor(
             reminder.method,
             Build.VERSION.SDK_INT,
-            canScheduleExactAlarms()
+            exactAllowed
         )
         when (mode) {
-            AlarmMode.ALARM_CLOCK -> alarmManager.setAlarmClock(
-                AlarmClockInfo(reminder.dueAtMillisZoned, showPendingIntent(reminder.id)),
-                operation
-            )
+            AlarmMode.ALARM_CLOCK -> if (exactAllowed) {
+                alarmManager.setAlarmClock(
+                    AlarmClockInfo(reminder.dueAtMillisZoned, showPendingIntent(reminder.id)),
+                    operation
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    reminder.dueAtMillisZoned,
+                    operation
+                )
+            }
             AlarmMode.EXACT -> alarmManager.setExactAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 reminder.dueAtMillisZoned,
@@ -59,8 +71,10 @@ class AlarmManagerScheduler(private val context: Context) : AlarmScheduler {
         schedule(reminder)
     }
 
-    private fun canScheduleExactAlarms(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()
+    private fun canScheduleExactAlarms(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return alarmManager.canScheduleExactAlarms()
+    }
 
     private fun firePendingIntent(id: String): PendingIntent =
         PendingIntent.getBroadcast(

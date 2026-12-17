@@ -21,6 +21,7 @@ class AlarmManagerSchedulerTest {
 
     @Test
     fun `критичное ставится через setAlarmClock`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val scheduler = AlarmManagerScheduler(context())
         val reminder = reminder("r1", 1_800_000_000_000L, ReminderMethod.CRITICAL)
 
@@ -102,6 +103,7 @@ class AlarmManagerSchedulerTest {
 
     @Test
     fun `operation нацелен на AlarmReceiver с action и reminderId`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val scheduler = AlarmManagerScheduler(context())
         val reminder = reminder("r6", 1_800_000_000_000L, ReminderMethod.CRITICAL)
 
@@ -120,6 +122,7 @@ class AlarmManagerSchedulerTest {
 
     @Test
     fun `showIntent нацелен на MainActivity`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val scheduler = AlarmManagerScheduler(context())
         val reminder = reminder("r7", 1_800_000_000_000L, ReminderMethod.CRITICAL)
 
@@ -133,6 +136,7 @@ class AlarmManagerSchedulerTest {
 
     @Test
     fun `cancel для CRITICAL снимает тот же будильник`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val scheduler = AlarmManagerScheduler(context())
         val reminder = reminder("r8", 1_800_000_000_000L, ReminderMethod.CRITICAL)
 
@@ -141,6 +145,38 @@ class AlarmManagerSchedulerTest {
 
         scheduler.cancel(reminder.id)
         assertEquals(0, scheduled().size)
+    }
+
+    @Test
+    fun `критичное без разрешения точности ставится inexact-fallback и не бросает`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val scheduler = AlarmManagerScheduler(context())
+        val reminder = reminder("r9", 1_800_000_000_000L, ReminderMethod.CRITICAL)
+
+        scheduler.schedule(reminder)
+
+        val alarm = scheduled().single()
+        assertNull(alarm.alarmClockInfo)
+        assertNull(alarm.showIntent)
+        assertEquals(ShadowAlarmManager.WINDOW_HEURISTIC, alarm.windowLengthMs)
+        assertTrue(alarm.isAllowWhileIdle)
+        assertEquals(reminder.dueAtMillisZoned, alarm.triggerAtTime)
+        assertNotNull(alarm.operation)
+        assertEquals("r9".hashCode(), shadowOf(alarm.operation).requestCode)
+    }
+
+    @Test
+    fun `критичное с разрешением точности ставится через setAlarmClock`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val scheduler = AlarmManagerScheduler(context())
+        val reminder = reminder("r10", 1_800_000_000_000L, ReminderMethod.CRITICAL)
+
+        scheduler.schedule(reminder)
+
+        val alarm = scheduled().single()
+        assertNotNull(alarm.alarmClockInfo)
+        assertNotNull(alarm.showIntent)
+        assertEquals(ShadowAlarmManager.WINDOW_EXACT, alarm.windowLengthMs)
     }
 
     private fun scheduled() = shadowOf(

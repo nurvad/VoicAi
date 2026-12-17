@@ -10,6 +10,8 @@ import kotlinx.coroutines.CancellationException
  * Обработка срабатывания будильника: переход SET → FIRED, запись в журнал
  * (fired + discrepancy при отклонении от dueAt > 60 c) и показ уведомления.
  * Нет перехода/нет записи — не шумит и ничего не меняет.
+ * Повторно для FIRED/DONE/CANCELLED не срабатывает. Используется и для
+ * просроченных SET, которые догоняет ReminderResumer после запуска приложения.
  */
 class ReminderFireHandler(
     private val repository: ReminderRepository,

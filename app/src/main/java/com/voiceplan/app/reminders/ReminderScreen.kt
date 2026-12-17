@@ -247,6 +247,14 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
                 modifier = Modifier.padding(top = 8.dp)
             )
         }
+        if (!canScheduleExact) {
+            Text(
+                text = stringResource(R.string.reminders_critical_inexact_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         if (state.validationError == ReminderViewModel.ValidationError.PAST_DUE) {
             Text(
                 text = stringResource(R.string.reminders_validation_past),

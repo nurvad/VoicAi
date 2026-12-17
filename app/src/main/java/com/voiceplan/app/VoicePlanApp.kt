@@ -59,7 +59,7 @@ class VoicePlanApp : Application() {
     }
 
     val reminderResumer: ReminderResumer by lazy {
-        ReminderResumer(reminderRepository, alarmScheduler)
+        ReminderResumer(reminderRepository, alarmScheduler, reminderFireHandler)
     }
 
     val reminderFireHandler: ReminderFireHandler by lazy {

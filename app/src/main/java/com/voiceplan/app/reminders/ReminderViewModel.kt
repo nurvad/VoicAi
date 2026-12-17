@@ -1,5 +1,6 @@
 package com.voiceplan.app.reminders
 
+import com.voiceplan.app.alarms.ReminderFireHandler
 import com.voiceplan.app.alarms.ReminderResumer
 import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.AlarmScheduler
@@ -43,7 +44,12 @@ class ReminderViewModel(
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
-    private val resumer = ReminderResumer(repository, scheduler)
+    private val resumer = ReminderResumer(
+        repository,
+        scheduler,
+        ReminderFireHandler(repository, {}),
+        now
+    )
 
     init {
         load()

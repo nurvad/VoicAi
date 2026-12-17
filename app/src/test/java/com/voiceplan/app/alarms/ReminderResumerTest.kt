@@ -3,11 +3,14 @@ package com.voiceplan.app.alarms
 import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.AlarmScheduler
 import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderJournal
+import com.voiceplan.app.domain.ReminderJournalEvent
 import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,7 +58,79 @@ class ReminderResumerTest {
         assertEquals(setOf("good"), scheduler.scheduledIds)
     }
 
-    private fun reminder(id: String, dueAt: Long, state: ReminderState): Reminder = Reminder(
+    @Test
+    fun `просроченное SET напоминание не ставится, а переводится в FIRED с журналом и уведомлением`() = kotlinx.coroutines.test.runTest {
+        val repo = RecordingResumerTestRepository()
+        val now = 1_800_000_000_000L
+        val overdue = reminder(
+            "overdue",
+            now - 180_000L,
+            ReminderState.SET,
+            journal = listOf(ReminderJournal.scheduled(1_000L))
+        )
+        repo.items.add(overdue)
+        val scheduler = RecordingScheduler()
+        val notified = mutableListOf<String>()
+        val fireHandler = ReminderFireHandler(repo, { notified.add(it.id) }, now = { now })
+
+        val count = ReminderResumer(repo, scheduler, fireHandler, now = { now }).resume()
+
+        assertEquals(0, count)
+        assertTrue(scheduler.scheduledIds.isEmpty())
+        val stored = repo.getById("overdue")!!
+        assertEquals(ReminderState.FIRED, stored.state)
+        assertEquals(
+            listOf(
+                ReminderJournal.EVENT_SCHEDULED,
+                ReminderJournal.EVENT_FIRED,
+                ReminderJournal.EVENT_DISCREPANCY
+            ),
+            stored.journal.map { it.event }
+        )
+        assertEquals(listOf("overdue"), notified)
+    }
+
+    @Test
+    fun `resume ставит будущее SET и догоняет просроченное SET в одном проходе`() = kotlinx.coroutines.test.runTest {
+        val repo = RecordingResumerTestRepository()
+        val now = 1_800_000_000_000L
+        repo.items.add(reminder("future", now + 3_600_000L, ReminderState.SET))
+        repo.items.add(reminder("overdue", now - 1_000L, ReminderState.SET))
+        repo.items.add(reminder("fired", now - 7_200_000L, ReminderState.FIRED))
+        val scheduler = RecordingScheduler()
+        val notified = mutableListOf<String>()
+        val fireHandler = ReminderFireHandler(repo, { notified.add(it.id) }, now = { now })
+
+        val count = ReminderResumer(repo, scheduler, fireHandler, now = { now }).resume()
+
+        assertEquals(1, count)
+        assertEquals(setOf("future"), scheduler.scheduledIds)
+        assertEquals(ReminderState.FIRED, repo.getById("overdue")!!.state)
+        assertEquals(listOf("overdue"), notified)
+        assertFalse("fired" in scheduler.scheduledIds)
+        assertEquals(listOf("fired"), repo.getById("fired")!!.journal.map { it.event })
+    }
+
+    @Test
+    fun `просроченное SET без fireHandler не ставится и не теряет состояние`() = kotlinx.coroutines.test.runTest {
+        val repo = RecordingResumerTestRepository()
+        val now = 1_800_000_000_000L
+        repo.items.add(reminder("overdue", now - 1_000L, ReminderState.SET))
+        val scheduler = RecordingScheduler()
+
+        val count = ReminderResumer(repo, scheduler, now = { now }).resume()
+
+        assertEquals(0, count)
+        assertTrue(scheduler.scheduledIds.isEmpty())
+        assertEquals(ReminderState.SET, repo.getById("overdue")!!.state)
+    }
+
+    private fun reminder(
+        id: String,
+        dueAt: Long,
+        state: ReminderState,
+        journal: List<ReminderJournalEvent> = emptyList()
+    ): Reminder = Reminder(
         id = id,
         recordingId = null,
         text = "Напоминание",
@@ -64,7 +139,8 @@ class ReminderResumerTest {
         method = ReminderMethod.ROUTINE,
         state = state,
         createdAt = 1_000L,
-        updatedAt = 1_000L
+        updatedAt = 1_000L,
+        journal = journal
     )
 }
 

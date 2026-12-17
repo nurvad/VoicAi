@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 /*
  * Приёмник системных событий для пересоздания напоминаний и срабатывания будильника.
  * Handle вынесен в отдельный suspend-метод для детерминированной проверки в тестах.
+ * На MIUI с выключенным автозапуском BOOT_COMPLETED может не доставляться — тогда
+ * просроченные SET догоняются при ручном запуске приложения (VoicePlanApp.onCreate).
  */
 class AlarmReceiver : BroadcastReceiver() {
 
