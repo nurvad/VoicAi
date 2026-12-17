@@ -199,3 +199,16 @@
 - `ListMapperTest.kt:72-82` round-trip не проверяет строковые значения enum в toEntity().
 - `AppDatabaseMigrationTest.kt:110-133` v2-схема воспроизводится вручную (exportSchema=false), при будущих миграциях тест может разойтись.
 - `ListViewModel.kt:59-67` нет fallback-заголовка для списка без имени.
+
+---
+
+## Проходы #27–#28 (17.12.2026) — задача #16 (напоминания без AlarmManager), ревью
+
+- **#27: CHANGES.** Блокер: `ReminderScreen` очищал поле ввода безусловно после «Добавить» — при PAST_DUE/SAVE_FAILED текст пользователя терялся (нарушение «не терять»). Не-блокеры: default time 23:xx → сегодня 00:xx (прошлое); validationError/error не сбрасывались в начале операций; часы не инжектируются; runAction молчал при null/недопустимом переходе; scheduler вне try/catch; InMemoryReminderRepository не потокобезопасен и add не заменял по id; имя миграционного теста; не хватало тестов.
+- **#28: OK.** Поле ввода очищается только после успешного создания (`createdCount` + LaunchedEffect + rememberSaveable), при ошибках сохраняется; defaultDue = LocalDateTime.now().plusHours(1) целиком; ошибки сбрасываются в начале create/complete/cancel (clearErrors до проверки прошлого); инжектируемые часы `now`; runAction → ACTION_FAILED при null/недопустимом переходе; scheduler.schedule/cancel в try/catch с rollback; InMemoryReminderRepository на Mutex + REPLACE-семантика; тест «миграция v2 в v4»; 7 новых тестов (итого 115). Манифест без разрешений; AlarmManager/PendingIntent/BroadcastReceiver/NotificationManager в коде нет (только комментарии про будущий шов).
+
+### Дефекты (не блокеры)
+- NoopAlarmScheduler в графе приложения: напоминания реально не срабатывают по таймеру — осознанный шов под будущий AlarmManager; **отдельная задача #17 + Q4 (разрешения)**.
+- `ReminderViewModel.kt:138-172` rollback при сбое scheduler.cancel — best-effort (при повторной ошибке возможное рассогласование БД/state).
+- `ReminderScreen.kt:57-59` defaultDue через ZoneOffset.UTC, а dueAtMillisZoned через системную зону (практически корректно, но разнобой).
+- Журнал «поставлен/сработал/расхождение» хранится только через state+updatedAt (долг к AlarmManager).
