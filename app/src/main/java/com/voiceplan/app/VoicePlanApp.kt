@@ -2,6 +2,10 @@ package com.voiceplan.app
 
 import android.app.Application
 import androidx.room.Room
+import com.voiceplan.app.alarms.AlarmManagerScheduler
+import com.voiceplan.app.alarms.ReminderFireHandler
+import com.voiceplan.app.alarms.ReminderNotifier
+import com.voiceplan.app.alarms.ReminderResumer
 import com.voiceplan.app.data.InboxRepository
 import com.voiceplan.app.data.ListRepository
 import com.voiceplan.app.data.ProposalRepository
@@ -13,17 +17,23 @@ import com.voiceplan.app.data.RoomProposalRepository
 import com.voiceplan.app.data.RoomReminderRepository
 import com.voiceplan.app.data.local.AppDatabase
 import com.voiceplan.app.domain.AlarmScheduler
-import com.voiceplan.app.domain.NoopAlarmScheduler
 import com.voiceplan.app.domain.RecordingLinkCounter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class VoicePlanApp : Application() {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val database: AppDatabase by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, "voiceplan.db")
             .addMigrations(
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .build()
     }
@@ -45,10 +55,24 @@ class VoicePlanApp : Application() {
     }
 
     val alarmScheduler: AlarmScheduler by lazy {
-        NoopAlarmScheduler()
+        AlarmManagerScheduler(this)
+    }
+
+    val reminderResumer: ReminderResumer by lazy {
+        ReminderResumer(reminderRepository, alarmScheduler)
+    }
+
+    val reminderFireHandler: ReminderFireHandler by lazy {
+        ReminderFireHandler(reminderRepository, ReminderNotifier(this)::notify)
     }
 
     val recordingLinkCounter: RecordingLinkCounter by lazy {
         RecordingLinkCounterImpl(listRepository, proposalRepository)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ReminderNotifier.ensureChannels(this)
+        appScope.launch { runCatching { reminderResumer.resume() } }
     }
 }

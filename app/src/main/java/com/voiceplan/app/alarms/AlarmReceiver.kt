@@ -1,0 +1,43 @@
+package com.voiceplan.app.alarms
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.voiceplan.app.VoicePlanApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/*
+ * Приёмник системных событий для пересоздания напоминаний и срабатывания будильника.
+ * Handle вынесен в отдельный suspend-метод для детерминированной проверки в тестах.
+ */
+class AlarmReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as VoicePlanApp
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                handle(intent, app.reminderResumer, app.reminderFireHandler)
+            } finally {
+                pendingResult?.finish()
+            }
+        }
+    }
+
+    internal suspend fun handle(
+        intent: Intent,
+        resumer: ReminderResumer,
+        fireHandler: ReminderFireHandler
+    ) {
+        when (intent.action) {
+            AlarmConstants.ACTION_FIRE ->
+                fireHandler.fire(intent.getStringExtra(AlarmConstants.EXTRA_REMINDER_ID))
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_TIME_CHANGED -> resumer.resume()
+        }
+    }
+}

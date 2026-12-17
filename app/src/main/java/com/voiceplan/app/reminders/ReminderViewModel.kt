@@ -1,8 +1,10 @@
 package com.voiceplan.app.reminders
 
+import com.voiceplan.app.alarms.ReminderResumer
 import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.AlarmScheduler
 import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderJournal
 import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderRules
 import com.voiceplan.app.domain.ReminderState
@@ -41,6 +43,7 @@ class ReminderViewModel(
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+    private val resumer = ReminderResumer(repository, scheduler)
 
     init {
         load()
@@ -48,6 +51,19 @@ class ReminderViewModel(
 
     fun retry() {
         load()
+    }
+
+    fun resume() {
+        scope.launch {
+            try {
+                resumer.resume()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+            }
+            reload()
+        }
     }
 
     fun create(
@@ -75,7 +91,8 @@ class ReminderViewModel(
             method = method,
             state = state,
             createdAt = currentTime,
-            updatedAt = currentTime
+            updatedAt = currentTime,
+            journal = listOf(ReminderJournal.scheduled(currentTime))
         )
         scope.launch {
             try {

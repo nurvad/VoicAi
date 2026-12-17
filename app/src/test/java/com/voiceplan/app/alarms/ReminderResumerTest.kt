@@ -1,0 +1,90 @@
+package com.voiceplan.app.alarms
+
+import com.voiceplan.app.data.ReminderRepository
+import com.voiceplan.app.domain.AlarmScheduler
+import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderMethod
+import com.voiceplan.app.domain.ReminderState
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReminderResumerTest {
+
+    @Test
+    fun `resume ставит обратно только SET напоминания`() = kotlinx.coroutines.test.runTest {
+        val repo = RecordingResumerTestRepository()
+        val set = reminder("set", 1_900_000_000_000L, ReminderState.SET)
+        val fired = reminder("fired", 1_800_000_000_000L, ReminderState.FIRED)
+        val suggested = reminder("sugg", 1_700_000_000_000L, ReminderState.SUGGESTED)
+        repo.items.addAll(listOf(set, fired, suggested))
+        val scheduler = RecordingScheduler()
+
+        val count = ReminderResumer(repo, scheduler).resume()
+
+        assertEquals(1, count)
+        assertEquals(setOf("set"), scheduler.scheduledIds)
+        assertTrue("fired" !in scheduler.scheduledIds)
+        assertTrue("sugg" !in scheduler.scheduledIds)
+    }
+
+    @Test
+    fun `resume без SET напоминаний ничего не ставит`() = kotlinx.coroutines.test.runTest {
+        val repo = RecordingResumerTestRepository()
+        repo.items.add(reminder("done", 1_800_000_000_000L, ReminderState.DONE))
+        val scheduler = RecordingScheduler()
+
+        val count = ReminderResumer(repo, scheduler).resume()
+
+        assertEquals(0, count)
+        assertTrue(scheduler.scheduledIds.isEmpty())
+    }
+
+    private fun reminder(id: String, dueAt: Long, state: ReminderState): Reminder = Reminder(
+        id = id,
+        recordingId = null,
+        text = "Напоминание",
+        dueAtMillisZoned = dueAt,
+        timeZone = "UTC",
+        method = ReminderMethod.ROUTINE,
+        state = state,
+        createdAt = 1_000L,
+        updatedAt = 1_000L
+    )
+}
+
+private class RecordingResumerTestRepository : ReminderRepository {
+    val items = mutableListOf<Reminder>()
+    private val mutex = Mutex()
+
+    override suspend fun add(reminder: Reminder) = mutex.withLock { items.add(reminder) }
+    override suspend fun update(reminder: Reminder) = mutex.withLock {
+        val i = items.indexOfFirst { it.id == reminder.id }
+        if (i != -1) items[i] = reminder
+    }
+
+    override suspend fun delete(id: String) = mutex.withLock { items.removeAll { it.id == id } }
+    override suspend fun all(): List<Reminder> = mutex.withLock { items.toList() }
+    override suspend fun getById(id: String): Reminder? = mutex.withLock {
+        items.firstOrNull { it.id == id }
+    }
+}
+
+private class RecordingScheduler : AlarmScheduler {
+    private val scheduled = mutableSetOf<String>()
+    val scheduledIds: Set<String> get() = scheduled
+
+    override fun schedule(reminder: Reminder) {
+        scheduled.add(reminder.id)
+    }
+
+    override fun cancel(id: String) {
+        scheduled.remove(id)
+    }
+
+    override fun reschedule(reminder: Reminder) {
+        scheduled.add(reminder.id)
+    }
+}

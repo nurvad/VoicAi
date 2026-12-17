@@ -1,5 +1,6 @@
 package com.voiceplan.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -17,5 +18,7 @@ data class ReminderEntity(
     val method: String,
     val state: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "[]")
+    val journal: String = "[]"
 )

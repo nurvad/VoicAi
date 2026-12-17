@@ -33,7 +33,8 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -51,7 +52,7 @@ class AppDatabaseMigrationTest {
             assertFalse(recording.confirmed)
 
             val schema = db.openHelper.writableDatabase
-            assertEquals(5, schema.version)
+            assertEquals(6, schema.version)
             assertTrue(tableExists(schema, "lists"))
             assertTrue(tableExists(schema, "list_items"))
             val indices = tableNames(schema, "PRAGMA index_list(`list_items`)")
@@ -94,7 +95,8 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -139,13 +141,14 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
         try {
             val schema = db.openHelper.writableDatabase
-            assertEquals(5, schema.version)
+            assertEquals(6, schema.version)
             assertTrue(tableExists(schema, "reminders"))
             val indices = tableNames(schema, "PRAGMA index_list(`reminders`)")
             assertTrue("index_reminders_dueAt" in indices)
@@ -209,13 +212,14 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
         try {
             val schema = db.openHelper.writableDatabase
-            assertEquals(5, schema.version)
+            assertEquals(6, schema.version)
             assertTrue(tableExists(schema, "proposals"))
             val indices = tableNames(schema, "PRAGMA index_list(`proposals`)")
             assertTrue("index_proposals_recordingId" in indices)
@@ -255,6 +259,154 @@ class AppDatabaseMigrationTest {
             assertEquals("LIST", stored?.type)
             assertEquals(1, proposalDao.byRecording("r-v4").size)
             assertEquals(1, proposalDao.all().size)
+        } finally {
+            db.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    private fun createV5Database(file: File) {
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `recordings` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`text` TEXT NOT NULL, " +
+                    "`type` TEXT NOT NULL, " +
+                    "`confidence` INTEGER NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`retention` TEXT NOT NULL, " +
+                    "`confirmed` INTEGER NOT NULL DEFAULT 0, " +
+                    "PRIMARY KEY(`id`))"
+            )
+            db.execSQL(
+                "INSERT INTO recordings (id, text, type, confidence, source, createdAt, retention, confirmed) " +
+                    "VALUES ('r-v5', 'Купить молоко и хлеб', 'LIST', 85, 'RULES', 1700000000000, 'UNTIL_CONFIRMED', 0)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `lists` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`kind` TEXT NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`recordingId` TEXT, " +
+                    "PRIMARY KEY(`id`))"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `list_items` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`listId` TEXT NOT NULL, " +
+                    "`parentId` TEXT, " +
+                    "`text` TEXT NOT NULL, " +
+                    "`state` TEXT NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`position` INTEGER NOT NULL, " +
+                    "`recordingId` TEXT, " +
+                    "PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`listId`) REFERENCES `lists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                    "FOREIGN KEY(`parentId`) REFERENCES `list_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_list_items_listId` ON `list_items` (`listId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_list_items_parentId` ON `list_items` (`parentId`)")
+            db.execSQL(
+                "INSERT INTO lists (id, name, kind, source, recordingId) " +
+                    "VALUES ('l-v5', 'Продукты', 'GROCERIES', 'MANUAL', NULL)"
+            )
+            db.execSQL(
+                "INSERT INTO list_items (id, listId, parentId, text, state, source, position, recordingId) " +
+                    "VALUES ('i-v5', 'l-v5', NULL, 'Молоко', 'OPEN', 'MANUAL', 0, NULL)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `reminders` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`recordingId` TEXT, " +
+                    "`text` TEXT NOT NULL, " +
+                    "`dueAt` INTEGER NOT NULL, " +
+                    "`timeZone` TEXT NOT NULL, " +
+                    "`method` TEXT NOT NULL, " +
+                    "`state` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`id`))"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminders_dueAt` ON `reminders` (`dueAt`)")
+            db.execSQL(
+                "INSERT INTO reminders (id, recordingId, text, dueAt, timeZone, method, state, createdAt, updatedAt) " +
+                    "VALUES ('rem-v5', NULL, 'Позвонить маме', 1800000000000, 'Europe/Moscow', 'CRITICAL', 'SET', 1700000000000, 1700000000000)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `proposals` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`recordingId` TEXT NOT NULL, " +
+                    "`type` TEXT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`items` TEXT NOT NULL, " +
+                    "`status` TEXT NOT NULL, " +
+                    "`listKind` TEXT NOT NULL, " +
+                    "`model` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`acceptedListId` TEXT, " +
+                    "`acceptedItemIds` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`id`))"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_proposals_recordingId` ON `proposals` (`recordingId`)")
+            db.execSQL("PRAGMA user_version = 5")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `миграция v5 в v6 добавляет journal со значением по умолчанию и сохраняет данные v5`() {
+        val context = RuntimeEnvironment.getApplication()
+        val dbName = "migration-v5-v6-test.db"
+        context.deleteDatabase(dbName)
+        val file = context.getDatabasePath(dbName)
+        file.parentFile?.mkdirs()
+        createV5Database(file)
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val schema = db.openHelper.writableDatabase
+            assertEquals(6, schema.version)
+            val journalDefault = schema.query("PRAGMA table_info(`reminders`)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                val defaultIndex = cursor.getColumnIndex("dflt_value")
+                var value: String? = null
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == "journal") value = cursor.getString(defaultIndex)
+                }
+                value
+            }
+            assertEquals("'[]'", journalDefault)
+
+            val reminders = db.reminderDao().all()
+            assertEquals(1, reminders.size)
+            val stored = reminders.single()
+            assertEquals("rem-v5", stored.id)
+            assertEquals("Позвонить маме", stored.text)
+            assertEquals("CRITICAL", stored.method)
+            assertEquals("SET", stored.state)
+            assertEquals("[]", stored.journal)
+            assertEquals("Europe/Moscow", stored.timeZone)
+            assertEquals(1800000000000L, stored.dueAt)
+            assertEquals(1700000000000L, stored.createdAt)
+            assertEquals(1700000000000L, stored.updatedAt)
+
+            val recordings = db.inboxDao().getAll()
+            assertEquals(1, recordings.size)
+            assertEquals("r-v5", recordings.single().id)
+            assertEquals(1, db.listDao().itemsOf("l-v5").size)
         } finally {
             db.close()
             context.deleteDatabase(dbName)

@@ -23,5 +23,6 @@ data class Reminder(
     val method: ReminderMethod = ReminderMethod.ROUTINE,
     val state: ReminderState = ReminderState.SUGGESTED,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val journal: List<ReminderJournalEvent> = emptyList()
 )

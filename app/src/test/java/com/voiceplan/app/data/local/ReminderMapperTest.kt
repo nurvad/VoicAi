@@ -1,6 +1,8 @@
 package com.voiceplan.app.data.local
 
 import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderJournal
+import com.voiceplan.app.domain.ReminderJournalEvent
 import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderState
 import org.junit.Assert.assertEquals
@@ -31,6 +33,7 @@ class ReminderMapperTest {
         assertEquals(ReminderState.SET, reminder.state)
         assertEquals(1_700_000_000_000L, reminder.createdAt)
         assertEquals(1_700_000_001_000L, reminder.updatedAt)
+        assertEquals(emptyList<ReminderJournalEvent>(), reminder.journal)
     }
 
     @Test
@@ -68,5 +71,48 @@ class ReminderMapperTest {
         )
         val roundTrip = reminder.toEntity().toDomain()
         assertEquals(reminder, roundTrip)
+    }
+
+    @Test
+    fun `журнал напоминания round-trip через строку сущности`() {
+        val journal = listOf(
+            ReminderJournal.scheduled(100L),
+            ReminderJournal.fired(200L),
+            ReminderJournal.discrepancy(200L)
+        )
+        val reminder = Reminder(
+            id = "rem-4",
+            text = "Проверить журнал",
+            dueAtMillisZoned = 1_900_000_000_000L,
+            timeZone = "UTC",
+            createdAt = 100L,
+            updatedAt = 200L,
+            journal = journal
+        )
+        val entity = reminder.toEntity()
+        assertEquals(
+            """[{"event":"scheduled","at":100},{"event":"fired","at":200},{"event":"discrepancy","at":200}]""",
+            entity.journal
+        )
+        assertEquals(journal, entity.toDomain().journal)
+    }
+
+    @Test
+    fun `битый или пустой журнал в сущности даёт пустой список без потери текста`() {
+        val entity = ReminderEntity(
+            id = "rem-5",
+            recordingId = null,
+            text = "Битый журнал",
+            dueAt = 1_900_000_000_000L,
+            timeZone = "UTC",
+            method = "ROUTINE",
+            state = "SET",
+            createdAt = 100L,
+            updatedAt = 100L,
+            journal = "not-json"
+        )
+        val reminder = entity.toDomain()
+        assertEquals(emptyList<ReminderJournalEvent>(), reminder.journal)
+        assertEquals("Битый журнал", reminder.text)
     }
 }
