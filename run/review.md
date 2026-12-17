@@ -288,3 +288,14 @@
 - `ProposalViewModel.kt:213-216, 284-288` проверка несовпадения recordingId дублируется: revert бросает исключение → catch → compensate → снова бросок → внешний catch; поведение верное, лишний бросок/перехват.
 - `ProposalViewModelTest.kt:787` в старом тесте несовпадения (emptyList) остался неиспользуемый `proposals.failUpdate = true`.
 - `ProposalViewModel.kt:202-210` проверка confirmed/ACCEPTED идёт раньше проверки acceptedListId (правильно, но в KDoc не отражено).
+
+---
+
+## Проход #36 (17.12.2026) — задача #23 (бэклог #26, «Списки»), ревью
+
+**Вердикт: OK.** `ListViewModel.runAction`: в начале действия снимается только ACTION_FAILED; в catch ACTION_FAILED ставится только если ошибка не LOAD_FAILED — уже установленный LOAD_FAILED не затирается; сброс LOAD_FAILED — только в loadData() (load/retry/reload). `ListsScreen`: блок ошибки + «Повторить» показывается всегда; пустое состояние и «Новый список» — только при isEmpty && error != LOAD_FAILED; при непустых списках — обычная ветка. Карточка «Покупок» показывает источник по `group.source`: MANUAL → lists_source_manual «Добавлено вручную», RECORDING → lists_source_recording «Из записи» (обе строки в strings.xml); «Дела» и подпункты не тронуты. Новый тест «при LOAD_FAILED неудачное действие не затирает ошибку» + утверждение source в groceryGroups для MANUAL и RECORDING; всего 172 теста (171 + 1), ListViewModelTest 17. Схема Room v5, манифест, концепт не тронуты; scope creep нет.
+
+### Дефекты (не блокеры)
+- `ListsScreen.kt:164-171` `when (group.source)` без else — исчерпывающий сейчас, но при добавлении значения ListSource сломает компиляцию (это скорее хорошо).
+- UI-ветка «пустое состояние при LOAD_FAILED» юнит-тестами не покрыта (Compose-экраны в проекте не тестируются).
+- `ListViewModel.kt:121-135` успешное действие с последующим reload→loadData сбрасывает LOAD_FAILED, даже если lists() в этот раз вернёт данные — осознанно.
