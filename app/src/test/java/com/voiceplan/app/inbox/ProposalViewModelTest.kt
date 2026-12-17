@@ -392,7 +392,7 @@ class ProposalViewModelTest {
     }
 
     @Test
-    fun `сбой deleteItem в revert компенсируется: список и пункты на месте, Proposal ACCEPTED`() = runTest {
+    fun `сбой deleteItem в revert компенсируется — список и пункты на месте, Proposal ACCEPTED`() = runTest {
         val inbox = InMemoryInboxRepository()
         inbox.add(recording("r-1", "Купить молоко, хлеб"))
         val proposals = InMemoryProposalRepository()
@@ -417,7 +417,7 @@ class ProposalViewModelTest {
     }
 
     @Test
-    fun `сбой deleteList в revert компенсируется: список и пункты на месте, Proposal ACCEPTED`() = runTest {
+    fun `сбой deleteList в revert компенсируется — список и пункты на месте, Proposal ACCEPTED`() = runTest {
         val inbox = InMemoryInboxRepository()
         inbox.add(recording("r-1", "Купить молоко, хлеб"))
         val proposals = InMemoryProposalRepository()
@@ -441,7 +441,7 @@ class ProposalViewModelTest {
     }
 
     @Test
-    fun `сбой update в revert компенсируется: список и пункты на месте, Proposal ACCEPTED`() = runTest {
+    fun `сбой update в revert компенсируется — список и пункты на месте, Proposal ACCEPTED`() = runTest {
         val inbox = InMemoryInboxRepository()
         inbox.add(recording("r-1", "Купить молоко, хлеб"))
         val proposals = FailingUpdateProposalRepository()
