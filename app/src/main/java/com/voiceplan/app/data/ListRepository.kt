@@ -25,7 +25,7 @@ interface ListRepository {
         position: Int
     ): ListItem? = throw UnsupportedOperationException()
 
-    suspend fun getList(id: String): VoicePlanList? = null
+    suspend fun getList(id: String): VoicePlanList? = throw UnsupportedOperationException()
 
     suspend fun deleteList(id: String): Unit = throw UnsupportedOperationException()
 

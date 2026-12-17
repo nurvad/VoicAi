@@ -333,6 +333,9 @@ private class SeededListRepository(
     override suspend fun itemsOf(listId: String): List<ListItem> =
         items.filter { it.listId == listId }.sortedWith(compareBy({ it.position }, { it.id }))
 
+    override suspend fun getList(id: String): VoicePlanList? =
+        seedLists.firstOrNull { it.id == id }
+
     override suspend fun deleteList(id: String) = throw UnsupportedOperationException()
 
     override suspend fun deleteItem(id: String) = throw UnsupportedOperationException()
@@ -357,6 +360,11 @@ private class FailingListRepository : ListRepository {
     }
 
     override suspend fun itemsOf(listId: String): List<ListItem> = emptyList()
+
+    override suspend fun getList(id: String): VoicePlanList? {
+        if (fail) throw IllegalStateException("db down")
+        return null
+    }
 
     override suspend fun deleteList(id: String) = throw UnsupportedOperationException()
 
@@ -397,6 +405,11 @@ private class FlakyListRepository(
     override suspend fun itemsOf(listId: String): List<ListItem> {
         if (failLists) throw IllegalStateException("load down")
         return delegate.itemsOf(listId)
+    }
+
+    override suspend fun getList(id: String): VoicePlanList? {
+        if (failLists) throw IllegalStateException("load down")
+        return delegate.getList(id)
     }
 
     override suspend fun deleteList(id: String) {
