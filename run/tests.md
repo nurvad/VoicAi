@@ -166,3 +166,15 @@
 
 ### Ограничения
 - APK не устанавливался на устройство/эмулятор; merged-манифест проверялся поиском строк в APK (без aapt).
+
+## Проходы #20–#21 (17.12.2026) — задача #16, CI и APK (vp-tester)
+
+**Результат: PASS (финал — проход #21).**
+- Проход #20: run 50001511293 (c6ae82f5) — success, 108/108 тестов; затем ревью #27 → CHANGES.
+- Проход #21: run `50004162340` (bcd8c142) — success, https://github.com/nurvad/VoicAi/actions/runs/50004162340 ; run `50005213106` (a579e8c4, run-файлы) — success; шаги Build debug APK и Run unit tests — success.
+- Артефакт `test-results`: **115 tests, 0 failures, 0 ignored**; ListRepositoryTest 11, AppDatabaseMigrationTest 3, ListMapperTest 5, RecordingMapperTest 7, ReminderMapperTest 3, LabelingRulesTest 9, RecordingLifecycleTest 11, ReminderRulesTest 5, InboxViewModelTest 28, ListViewModelTest 16, ReminderViewModelTest 17. Совпадение @Test с отчётом проверено.
+- Артефакт `app-debug-apk`: внутри `app-debug.apk` 10 065 392 байт (135 записей, classes*.dex + AndroidManifest.xml).
+- Дерево main (a579e8c4): путей android/... нет; файлы задачи на месте; AndroidManifest без `<uses-permission>`; в app/src/main нет AlarmManager/PendingIntent/BroadcastReceiver/NotificationManager (только комментарии); AppDatabase version 4 + MIGRATION_3_4; токена/секретов нет; новых зависимостей/ASR/сети нет.
+
+### Ограничения
+- APK не устанавливался на устройстве/эмуляторе; UI-поведение подтверждено юнит-тестами ViewModel и чтением кода.
