@@ -266,3 +266,14 @@
 - `ProposalViewModel.kt:295` при несовпадении recordingId у существующего acceptedListId создаётся новый список, старый остаётся (крайний случай).
 - `ProposalViewModelTest.kt:736` два сценария (itemsOf и deleteList) в одном @Test.
 - При сбое itemsOf/deleteList откат не доводится до конца: Proposal ACCEPTED, acceptedItemIds могут ссылаться на удалённые пункты (задокументировано в KDoc до транзакционного API).
+
+---
+
+## Проход #34 (17.12.2026) — задача #21 (бэклог #20), ревью
+
+**Вердикт: OK.** compensate переставляет/расставляет свои пункты строго в порядке `proposal.items` (TASK — `listOf(name)`): позиция `basePosition + index`, где `basePosition = max(позиций чужих)+1` при переиспользовании (0, если чужих нет) и 0 при пересоздании; уцелевшие переставляются через новый `ListRepository.updateItemPosition` (дефолт `: Unit = throw UnsupportedOperationException()`, реализован в InMemory и Room через `ListDao @Query("UPDATE list_items SET position = :position WHERE id = :id")` — схема Room v5 не менялась), переопределён во всех фейках; `acceptedItemIds` в порядке `proposal.items`; коллизий с чужими нет. Несовпадение `recordingId` у `acceptedListId`: новый список не создаётся, чужой не трогается, исключение → revert SAVE_FAILED, Proposal ACCEPTED; в KDoc. `@Test` itemsOf/deleteList разнесены. Сбой deleteList: существующий список переиспользуется, свои пункты восстановлены с 0.., Proposal обновлён; при сбое восстановления — SAVE_FAILED/ACCEPTED. Для сбоя getList/itemsOf — прежнее поведение, явно в KDoc. Тесты 169 (164 + 5: порядок при уцелевшем «хлебе», несовпадение recordingId, сбой deleteList, updateItemPosition InMemory + дефолт-исключение). Room v5, манифест, UI/strings.xml/концепт не тронуты.
+
+### Дефекты (не блокеры)
+- `ProposalViewModel.kt:278-299` удаление acceptedItemIds идёт ДО проверки несовпадения recordingId у acceptedListId (и в revert `:212-218` удаление до проверки recordingId) — формально при несовпадении id могли бы указать на пункты чужого списка; на практике id-UUID не пересекаются.
+- `ProposalViewModelTest.kt:774-801` тест несовпадения recordingId использует acceptedItemIds=emptyList() — не покрыт случай непустых.
+- `ProposalViewModel.kt:301-330` свой уцелевший пункт, не сматченный ни с одним элементом proposal.items, сохраняет старую позицию (недостижимо в нормальном потоке).
