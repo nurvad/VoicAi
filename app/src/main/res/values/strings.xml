@@ -83,4 +83,16 @@
     <string name="reminders_state_fired">Сработало</string>
     <string name="reminders_state_done">Сделано</string>
     <string name="reminders_state_cancelled">Отменено</string>
+    <string name="inbox_propose">Предложить разбор</string>
+    <string name="proposal_signature">предложение · правила v1</string>
+    <string name="proposal_accept">Принять</string>
+    <string name="proposal_reject">Отклонить</string>
+    <string name="proposal_revert">Откатить</string>
+    <string name="proposal_status_accepted">Принято</string>
+    <string name="proposal_status_rejected">Отклонено</string>
+    <string name="proposal_items_count">Пунктов: %d</string>
+    <string name="proposal_error_save">Не удалось сохранить предложение.</string>
+    <string name="proposal_error_load">Не удалось загрузить предложения.</string>
+    <string name="proposal_error_action">Не удалось выполнить действие. Попробуйте ещё раз.</string>
+    <string name="proposal_retry">Повторить</string>
 </resources>

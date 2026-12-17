@@ -30,4 +30,10 @@ interface ListDao {
 
     @Query("UPDATE list_items SET state = CASE WHEN state = 'OPEN' THEN 'DONE' ELSE 'OPEN' END WHERE id = :id")
     fun toggleItem(id: String)
+
+    @Query("DELETE FROM lists WHERE id = :id")
+    fun deleteList(id: String)
+
+    @Query("DELETE FROM list_items WHERE id = :id")
+    fun deleteItem(id: String)
 }

@@ -1,0 +1,442 @@
+package com.voiceplan.app.inbox
+
+import com.voiceplan.app.data.InMemoryInboxRepository
+import com.voiceplan.app.data.InMemoryProposalRepository
+import com.voiceplan.app.data.ListRepository
+import com.voiceplan.app.data.ProposalRepository
+import com.voiceplan.app.domain.LabelProposal
+import com.voiceplan.app.domain.LabelSource
+import com.voiceplan.app.domain.ListItem
+import com.voiceplan.app.domain.ListItemState
+import com.voiceplan.app.domain.ListKind
+import com.voiceplan.app.domain.ListSource
+import com.voiceplan.app.domain.Proposal
+import com.voiceplan.app.domain.ProposalStatus
+import com.voiceplan.app.domain.ProposalType
+import com.voiceplan.app.domain.Recording
+import com.voiceplan.app.domain.RuleProposalGenerator
+import com.voiceplan.app.domain.ThoughtType
+import com.voiceplan.app.domain.VoicePlanList
+import java.util.UUID
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProposalViewModelTest {
+
+    private fun recording(id: String, text: String, confirmed: Boolean = false) = Recording(
+        id = id,
+        text = text,
+        label = LabelProposal(ThoughtType.LIST, 85, LabelSource.RULES),
+        createdAt = 1L,
+        confirmed = confirmed
+    )
+
+    private fun proposal(
+        id: String,
+        recordingId: String,
+        type: ProposalType = ProposalType.LIST,
+        name: String = "Продукты",
+        items: List<String> = listOf("молоко", "хлеб"),
+        status: ProposalStatus = ProposalStatus.PENDING,
+        listKind: ListKind = ListKind.GROCERIES
+    ) = Proposal(
+        id = id,
+        recordingId = recordingId,
+        type = type,
+        name = name,
+        items = items,
+        status = status,
+        listKind = listKind,
+        model = "rules-v1",
+        createdAt = 1L
+    )
+
+    @Test
+    fun `suggest генерирует и сохраняет PENDING предложения`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб, творог"))
+        val proposals = InMemoryProposalRepository()
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(
+            proposals, lists, inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-1" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        val saved = proposals.byRecording("r-1")
+        assertEquals(1, saved.size)
+        assertEquals(ProposalStatus.PENDING, saved.single().status)
+        assertEquals("r-1", saved.single().recordingId)
+        assertEquals(vm.state.value.proposals.size, 1)
+    }
+
+    @Test
+    fun `повторный suggest не дублирует предложения`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб, творог"))
+        val proposals = InMemoryProposalRepository()
+        val lists = FakeListRepository()
+        var counter = 0
+        val vm = ProposalViewModel(
+            proposals, lists, inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+        vm.suggest("r-1")
+        advanceUntilIdle()
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        assertEquals(1, proposals.byRecording("r-1").size)
+        assertEquals(1, vm.state.value.proposals.size)
+    }
+
+    @Test
+    fun `accept LIST создаёт список и пункты с source RECORDING и recordingId`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(
+            proposal("p-1", "r-1", items = listOf("молоко", "хлеб", "творог"))
+        )
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+
+        val list = lists.lists().single()
+        assertEquals(ListKind.GROCERIES, list.kind)
+        assertEquals(ListSource.RECORDING, list.source)
+        assertEquals("r-1", list.recordingId)
+        assertEquals("Продукты", list.name)
+
+        val items = lists.itemsOf(list.id)
+        assertEquals(listOf("молоко", "хлеб", "творог"), items.map { it.text })
+        assertEquals(listOf(0, 1, 2), items.map { it.position })
+        assertTrue(items.all { it.source == ListSource.RECORDING })
+        assertTrue(items.all { it.recordingId == "r-1" })
+
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        assertEquals(list.id, accepted.acceptedListId)
+        assertEquals(items.map { it.id }, accepted.acceptedItemIds)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `accept TASK создаёт список Дела и один пункт с текстом записи`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-2", "Позвонить в сервис"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(
+            proposal(
+                "p-2",
+                "r-2",
+                type = ProposalType.TASK,
+                name = "Позвонить в сервис",
+                items = emptyList(),
+                listKind = ListKind.TASKS
+            )
+        )
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-2")
+        advanceUntilIdle()
+
+        val list = lists.lists().single()
+        assertEquals(ListKind.TASKS, list.kind)
+        assertEquals(ListSource.RECORDING, list.source)
+        assertEquals("r-2", list.recordingId)
+        assertEquals("Дела", list.name)
+        val items = lists.itemsOf(list.id)
+        assertEquals(1, items.size)
+        assertEquals("Позвонить в сервис", items.single().text)
+        assertEquals(ListSource.RECORDING, items.single().source)
+        assertEquals("r-2", items.single().recordingId)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-2")!!.status)
+    }
+
+    @Test
+    fun `reject переводит PENDING в REJECTED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1"))
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.reject("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalStatus.REJECTED, proposals.getById("p-1")!!.status)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `revert до подтверждения удаляет пункты и список и возвращает PENDING`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        assertEquals(2, lists.itemsOf(listId).size)
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertTrue(lists.itemsOf(listId).isEmpty())
+        assertTrue(lists.lists().isEmpty())
+        val reverted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.PENDING, reverted.status)
+        assertNull(reverted.acceptedListId)
+        assertTrue(reverted.acceptedItemIds.isEmpty())
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `revert после подтверждения записи даёт ACTION_FAILED и ничего не удаляет`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+
+        inbox.confirm("r-1")
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.ACTION_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        assertEquals(2, lists.itemsOf(listId).size)
+        assertEquals(listId, lists.lists().single().id)
+    }
+
+    @Test
+    fun `сбой репозитория при accept даёт SAVE_FAILED без частичного мусора`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository().apply { failOnItemIndex = 1 }
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertTrue(lists.lists().isEmpty())
+        assertTrue(lists.allItems().isEmpty())
+        assertEquals(ProposalStatus.PENDING, proposals.getById("p-1")!!.status)
+    }
+
+    @Test
+    fun `accept не-PENDING предложения даёт ACTION_FAILED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", status = ProposalStatus.REJECTED))
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.ACTION_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.REJECTED, proposals.getById("p-1")!!.status)
+    }
+
+    @Test
+    fun `revert не-ACCEPTED предложения даёт ACTION_FAILED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1"))
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.ACTION_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.PENDING, proposals.getById("p-1")!!.status)
+    }
+
+    @Test
+    fun `ошибка загрузки даёт LOAD_FAILED и позволяет повторить`() = runTest {
+        val repository = FailingProposalRepository()
+        val vm = ProposalViewModel(
+            repository,
+            FakeListRepository(),
+            InMemoryInboxRepository(),
+            RuleProposalGenerator(),
+            this
+        )
+        advanceUntilIdle()
+        assertEquals(ProposalViewModel.UiError.LOAD_FAILED, vm.state.value.error)
+
+        repository.fail = false
+        vm.retry()
+        advanceUntilIdle()
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `ошибка сбрасывается при начале нового действия`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", status = ProposalStatus.REJECTED))
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        assertEquals(ProposalViewModel.UiError.ACTION_FAILED, vm.state.value.error)
+
+        vm.reject("нет-предложения")
+        assertNull(vm.state.value.error)
+    }
+}
+
+private class FakeListRepository : ListRepository {
+    private val listsStorage = mutableListOf<VoicePlanList>()
+    private val itemsStorage = mutableListOf<ListItem>()
+    var failOnItemIndex: Int = -1
+
+    override suspend fun addList(name: String, kind: ListKind): VoicePlanList {
+        val list = VoicePlanList(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            kind = kind,
+            source = ListSource.MANUAL,
+            recordingId = null
+        )
+        listsStorage.add(list)
+        return list
+    }
+
+    override suspend fun addItem(listId: String, text: String): ListItem? {
+        if (listsStorage.none { it.id == listId }) return null
+        val item = ListItem(
+            id = UUID.randomUUID().toString(),
+            listId = listId,
+            parentId = null,
+            text = text.trim(),
+            state = ListItemState.OPEN,
+            source = ListSource.MANUAL,
+            position = itemsStorage.count { it.listId == listId },
+            recordingId = null
+        )
+        itemsStorage.add(item)
+        return item
+    }
+
+    override suspend fun addSubItem(parentItemId: String, text: String): ListItem? = null
+
+    override suspend fun toggleItem(itemId: String) = Unit
+
+    override suspend fun lists(): List<VoicePlanList> =
+        listsStorage.sortedWith(compareBy({ it.name }, { it.id }))
+
+    override suspend fun itemsOf(listId: String): List<ListItem> =
+        itemsStorage.filter { it.listId == listId }.sortedWith(compareBy({ it.position }, { it.id }))
+
+    override suspend fun addRecordingList(
+        name: String,
+        kind: ListKind,
+        recordingId: String
+    ): VoicePlanList {
+        val list = VoicePlanList(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            kind = kind,
+            source = ListSource.RECORDING,
+            recordingId = recordingId
+        )
+        listsStorage.add(list)
+        return list
+    }
+
+    override suspend fun addRecordingItem(
+        listId: String,
+        text: String,
+        recordingId: String,
+        position: Int
+    ): ListItem? {
+        if (listsStorage.none { it.id == listId }) return null
+        if (failOnItemIndex >= 0 && position == failOnItemIndex) {
+            throw IllegalStateException("item save failed")
+        }
+        val item = ListItem(
+            id = UUID.randomUUID().toString(),
+            listId = listId,
+            parentId = null,
+            text = text.trim(),
+            state = ListItemState.OPEN,
+            source = ListSource.RECORDING,
+            position = position,
+            recordingId = recordingId
+        )
+        itemsStorage.add(item)
+        return item
+    }
+
+    override suspend fun getList(id: String): VoicePlanList? =
+        listsStorage.firstOrNull { it.id == id }
+
+    override suspend fun deleteList(id: String) {
+        listsStorage.removeAll { it.id == id }
+        itemsStorage.removeAll { it.listId == id }
+    }
+
+    override suspend fun deleteItem(id: String) {
+        itemsStorage.removeAll { it.id == id }
+    }
+
+    fun allItems(): List<ListItem> = itemsStorage.toList()
+}
+
+private class FailingProposalRepository : ProposalRepository {
+    var fail = true
+
+    override suspend fun add(proposal: Proposal) = Unit
+    override suspend fun update(proposal: Proposal) = Unit
+    override suspend fun getById(id: String): Proposal? = null
+
+    override suspend fun all(): List<Proposal> {
+        if (fail) throw IllegalStateException("db down")
+        return emptyList()
+    }
+
+    override suspend fun byRecording(recordingId: String): List<Proposal> = emptyList()
+}

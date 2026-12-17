@@ -22,8 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
+import com.voiceplan.app.domain.RuleProposalGenerator
 import com.voiceplan.app.inbox.InboxScreen
 import com.voiceplan.app.inbox.InboxViewModel
+import com.voiceplan.app.inbox.ProposalViewModel
 import com.voiceplan.app.lists.ListViewModel
 import com.voiceplan.app.lists.ListsScreen
 import com.voiceplan.app.reminders.ReminderScreen
@@ -38,6 +40,17 @@ class MainActivity : ComponentActivity() {
     private val listsViewModel by lazy {
         val app = application as VoicePlanApp
         ListViewModel(app.listRepository, lifecycleScope)
+    }
+
+    private val proposalsViewModel by lazy {
+        val app = application as VoicePlanApp
+        ProposalViewModel(
+            app.proposalRepository,
+            app.listRepository,
+            app.inboxRepository,
+            RuleProposalGenerator(),
+            lifecycleScope
+        )
     }
 
     private val remindersViewModel by lazy {
@@ -82,7 +95,7 @@ class MainActivity : ComponentActivity() {
                             .padding(padding)
                     ) {
                         when (screen) {
-                            0 -> InboxScreen(viewModel)
+                            0 -> InboxScreen(viewModel, proposalsViewModel)
                             1 -> ListsScreen(listsViewModel)
                             else -> ReminderScreen(remindersViewModel)
                         }
