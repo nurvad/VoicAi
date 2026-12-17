@@ -11,7 +11,7 @@ class RuleProposalGenerator(
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) : ProposalGenerator {
 
-    private val delimiter = Regex("[,;\\n]|\\s+и\\s+", RegexOption.IGNORE_CASE)
+    private val delimiter = Regex("[,;\\n]|\\s+[иИ]\\s+")
     private val groceriesMarkers = listOf(
         "купить", "молоко", "хлеб", "продукт", "яйца", "творог", "кофе"
     )
