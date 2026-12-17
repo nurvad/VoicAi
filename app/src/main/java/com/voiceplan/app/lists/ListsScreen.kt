@@ -80,7 +80,7 @@ fun ListsScreen(viewModel: ListViewModel) {
             )
         }
         val isEmpty = when (state.tab) {
-            ListViewModel.Tab.GROCERIES -> state.groceryGroups.isEmpty()
+            ListViewModel.Tab.GROCERIES -> state.groceryLists.isEmpty()
             ListViewModel.Tab.TASKS -> state.taskLists.isEmpty()
         }
         Box(
@@ -157,7 +157,7 @@ private fun GroceriesTab(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = group.title ?: stringResource(R.string.lists_group_manual),
+                        text = group.title,
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(

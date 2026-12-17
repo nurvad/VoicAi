@@ -120,45 +120,70 @@ class ListViewModelTest {
     }
 
     @Test
-    fun `покупки агрегируются по источникам с прогрессом`() = runTest {
-        val manualList = VoicePlanList(
+    fun `покупки группируются по спискам с именем и прогрессом`() = runTest {
+        val products = VoicePlanList(
             id = "l1",
             name = "Продукты",
             kind = ListKind.GROCERIES,
             source = ListSource.MANUAL
         )
-        val recordedList = VoicePlanList(
+        val dinner = VoicePlanList(
             id = "l2",
             name = "К ужину",
             kind = ListKind.GROCERIES,
-            source = ListSource.RECORDING,
-            recordingId = "r-1"
+            source = ListSource.MANUAL
         )
         val items = listOf(
-            ListItem("i1", "l1", null, "Молоко", ListItemState.OPEN, ListSource.MANUAL, 0),
             ListItem("i2", "l1", null, "Хлеб", ListItemState.DONE, ListSource.MANUAL, 1),
-            ListItem("i3", "l2", null, "Сыр", ListItemState.OPEN, ListSource.RECORDING, 0, "r-1"),
-            ListItem("i4", "l2", null, "Масло", ListItemState.DONE, ListSource.RECORDING, 1, "r-1")
+            ListItem("i1", "l1", null, "Молоко", ListItemState.OPEN, ListSource.MANUAL, 0),
+            ListItem("i3", "l2", null, "Сыр", ListItemState.OPEN, ListSource.MANUAL, 0)
         )
-        val repository = SeededListRepository(listOf(manualList, recordedList), items)
+        val repository = SeededListRepository(listOf(products, dinner), items)
         val viewModel = ListViewModel(repository, this)
         advanceUntilIdle()
 
         val groups = viewModel.state.value.groceryGroups
         assertEquals(2, groups.size)
-        val manual = groups.first { it.key == ListViewModel.MANUAL_GROUP_KEY }
-        assertEquals(ListSource.MANUAL, manual.source)
-        assertNull(manual.title)
-        assertEquals(2, manual.totalCount)
-        assertEquals(1, manual.openCount)
-        assertEquals(1, manual.doneCount)
+        assertTrue(groups.none { it.key == "manual" })
 
-        val recorded = groups.first { it.listId == "l2" }
-        assertEquals(ListSource.RECORDING, recorded.source)
-        assertEquals("К ужину", recorded.title)
-        assertEquals(2, recorded.totalCount)
-        assertEquals(1, recorded.openCount)
-        assertEquals(1, recorded.doneCount)
+        val first = groups.first { it.listId == "l1" }
+        assertEquals("list:l1", first.key)
+        assertEquals("Продукты", first.title)
+        assertEquals(ListSource.MANUAL, first.source)
+        assertEquals(listOf("i1", "i2"), first.items.map { it.id })
+        assertEquals(2, first.totalCount)
+        assertEquals(1, first.openCount)
+        assertEquals(1, first.doneCount)
+
+        val second = groups.first { it.listId == "l2" }
+        assertEquals("list:l2", second.key)
+        assertEquals("К ужину", second.title)
+        assertEquals(ListSource.MANUAL, second.source)
+        assertEquals(1, second.totalCount)
+        assertEquals(1, second.openCount)
+        assertEquals(0, second.doneCount)
+    }
+
+    @Test
+    fun `список покупок без пунктов даёт группу 0 из 0 и не является пустым состоянием`() = runTest {
+        val emptyGrocery = VoicePlanList(
+            id = "l1",
+            name = "Пустой",
+            kind = ListKind.GROCERIES,
+            source = ListSource.MANUAL
+        )
+        val viewModel = ListViewModel(SeededListRepository(listOf(emptyGrocery), emptyList()), this)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(1, state.groceryLists.size)
+        val group = state.groceryGroups.single()
+        assertEquals("list:l1", group.key)
+        assertEquals("Пустой", group.title)
+        assertEquals(ListSource.MANUAL, group.source)
+        assertEquals(0, group.totalCount)
+        assertEquals(0, group.openCount)
+        assertEquals(0, group.doneCount)
     }
 
     @Test
@@ -224,6 +249,60 @@ class ListViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.state.value.error)
     }
+
+    @Test
+    fun `ACTION_FAILED сбрасывается при начале нового действия`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+
+        repository.failActions = true
+        viewModel.addItem(listId, "Молоко")
+        advanceUntilIdle()
+        assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+
+        repository.failActions = false
+        viewModel.addItem(listId, "Хлеб")
+        assertNull(viewModel.state.value.error)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.error)
+        assertEquals(1, viewModel.state.value.groceryGroups.single().totalCount)
+    }
+
+    @Test
+    fun `ACTION_FAILED сбрасывается при успешной перезагрузке`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        repository.failActions = true
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+
+        repository.failActions = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.error)
+        assertTrue(viewModel.state.value.lists.isEmpty())
+    }
+
+    @Test
+    fun `при сбое reload после успешного действия приоритет у LOAD_FAILED`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+
+        repository.failLists = true
+        viewModel.addItem(listId, "Молоко")
+        advanceUntilIdle()
+        assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+    }
 }
 
 private class SeededListRepository(
@@ -274,4 +353,41 @@ private class FailingListRepository : ListRepository {
     }
 
     override suspend fun itemsOf(listId: String): List<ListItem> = emptyList()
+}
+
+private class FlakyListRepository(
+    private val delegate: InMemoryListRepository = InMemoryListRepository()
+) : ListRepository {
+    var failLists = false
+    var failActions = false
+
+    override suspend fun addList(name: String, kind: ListKind): VoicePlanList {
+        if (failActions) throw IllegalStateException("action down")
+        return delegate.addList(name, kind)
+    }
+
+    override suspend fun addItem(listId: String, text: String): ListItem? {
+        if (failActions) throw IllegalStateException("action down")
+        return delegate.addItem(listId, text)
+    }
+
+    override suspend fun addSubItem(parentItemId: String, text: String): ListItem? {
+        if (failActions) throw IllegalStateException("action down")
+        return delegate.addSubItem(parentItemId, text)
+    }
+
+    override suspend fun toggleItem(itemId: String) {
+        if (failActions) throw IllegalStateException("action down")
+        delegate.toggleItem(itemId)
+    }
+
+    override suspend fun lists(): List<VoicePlanList> {
+        if (failLists) throw IllegalStateException("load down")
+        return delegate.lists()
+    }
+
+    override suspend fun itemsOf(listId: String): List<ListItem> {
+        if (failLists) throw IllegalStateException("load down")
+        return delegate.itemsOf(listId)
+    }
 }

@@ -30,8 +30,8 @@ class ListViewModel(
     data class GroceryGroup(
         val key: String,
         val source: ListSource,
-        val listId: String? = null,
-        val title: String? = null,
+        val listId: String,
+        val title: String,
         val items: List<ListItem> = emptyList(),
         val openCount: Int = 0,
         val doneCount: Int = 0
@@ -49,34 +49,22 @@ class ListViewModel(
         val taskLists: List<VoicePlanList>
             get() = lists.filter { it.kind == ListKind.TASKS }
 
+        val groceryLists: List<VoicePlanList>
+            get() = lists.filter { it.kind == ListKind.GROCERIES }
+
         val groceryGroups: List<GroceryGroup>
-            get() {
-                val grouped = linkedMapOf<String, MutableList<ListItem>>()
-                val listById = lists.associateBy { it.id }
-                for (list in lists) {
-                    if (list.kind != ListKind.GROCERIES) continue
-                    for (item in itemsByList[list.id].orEmpty()) {
-                        val key = if (item.source == ListSource.MANUAL) {
-                            ListViewModel.MANUAL_GROUP_KEY
-                        } else {
-                            "list:${list.id}"
-                        }
-                        grouped.getOrPut(key) { mutableListOf() }.add(item)
-                    }
-                }
-                return grouped.map { (key, groupItems) ->
-                    val manual = key == ListViewModel.MANUAL_GROUP_KEY
-                    val sourceList = if (manual) null else listById[key.removePrefix("list:")]
-                    GroceryGroup(
-                        key = key,
-                        source = if (manual) ListSource.MANUAL else groupItems.first().source,
-                        listId = sourceList?.id,
-                        title = sourceList?.name,
-                        items = groupItems.toList(),
-                        openCount = groupItems.count { it.state == ListItemState.OPEN },
-                        doneCount = groupItems.count { it.state == ListItemState.DONE }
-                    )
-                }
+            get() = groceryLists.map { list ->
+                val items = itemsByList[list.id].orEmpty()
+                    .sortedWith(compareBy({ it.position }, { it.id }))
+                GroceryGroup(
+                    key = "list:${list.id}",
+                    source = list.source,
+                    listId = list.id,
+                    title = list.name,
+                    items = items,
+                    openCount = items.count { it.state == ListItemState.OPEN },
+                    doneCount = items.count { it.state == ListItemState.DONE }
+                )
             }
     }
 
@@ -131,6 +119,7 @@ class ListViewModel(
     }
 
     private fun runAction(action: suspend () -> Unit) {
+        _state.update { if (it.error == UiError.ACTION_FAILED) it.copy(error = null) else it }
         scope.launch {
             try {
                 action()
@@ -170,9 +159,5 @@ class ListViewModel(
         val lists = repository.lists()
         val itemsByList = lists.associate { it.id to repository.itemsOf(it.id) }
         _state.update { it.copy(lists = lists, itemsByList = itemsByList, error = null) }
-    }
-
-    companion object {
-        const val MANUAL_GROUP_KEY = "manual"
     }
 }

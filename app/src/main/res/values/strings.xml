@@ -59,6 +59,5 @@
     <string name="lists_subitem_placeholder">Текст подпункта</string>
     <string name="lists_collapse">Свернуть</string>
     <string name="lists_expand">Развернуть</string>
-    <string name="lists_group_manual">Добавлено вручную</string>
     <string name="lists_group_progress">Открыто: %1$d · Сделано: %2$d</string>
 </resources>

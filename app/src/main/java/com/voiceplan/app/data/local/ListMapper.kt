@@ -6,6 +6,22 @@ import com.voiceplan.app.domain.ListKind
 import com.voiceplan.app.domain.ListSource
 import com.voiceplan.app.domain.VoicePlanList
 
+// Разбор enum из строк БД не бросает исключений и не теряет текст/остальные поля.
+private fun parseListKind(value: String): ListKind =
+    ListKind.entries.firstOrNull { it.name == value } ?: ListKind.TASKS
+
+private fun parseListSource(value: String): ListSource =
+    ListSource.entries.firstOrNull { it.name == value } ?: ListSource.MANUAL
+
+private fun parseListItemState(value: String): ListItemState =
+    ListItemState.entries.firstOrNull { it.name == value } ?: ListItemState.OPEN
+
+/*
+ * Явные правила fallback для неизвестных значений enum:
+ * - ListKind → TASKS (неизвестный вид списка не открывает доступ к покупкам);
+ * - ListSource → MANUAL (неизвестный источник не выдаёт пункт/список за производный от записи);
+ * - ListItemState → OPEN (неизвестный пункт не считается выполненным).
+ */
 fun VoicePlanList.toEntity(): ListEntity = ListEntity(
     id = id,
     name = name,
@@ -17,8 +33,8 @@ fun VoicePlanList.toEntity(): ListEntity = ListEntity(
 fun ListEntity.toDomain(): VoicePlanList = VoicePlanList(
     id = id,
     name = name,
-    kind = ListKind.entries.firstOrNull { it.name == kind } ?: ListKind.TASKS,
-    source = ListSource.entries.firstOrNull { it.name == source } ?: ListSource.MANUAL,
+    kind = parseListKind(kind),
+    source = parseListSource(source),
     recordingId = recordingId
 )
 
@@ -38,8 +54,8 @@ fun ListItemEntity.toDomain(): ListItem = ListItem(
     listId = listId,
     parentId = parentId,
     text = text,
-    state = ListItemState.entries.firstOrNull { it.name == state } ?: ListItemState.OPEN,
-    source = ListSource.entries.firstOrNull { it.name == source } ?: ListSource.MANUAL,
+    state = parseListItemState(state),
+    source = parseListSource(source),
     position = position,
     recordingId = recordingId
 )
