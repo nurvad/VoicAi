@@ -277,3 +277,14 @@
 - `ProposalViewModel.kt:278-299` удаление acceptedItemIds идёт ДО проверки несовпадения recordingId у acceptedListId (и в revert `:212-218` удаление до проверки recordingId) — формально при несовпадении id могли бы указать на пункты чужого списка; на практике id-UUID не пересекаются.
 - `ProposalViewModelTest.kt:774-801` тест несовпадения recordingId использует acceptedItemIds=emptyList() — не покрыт случай непустых.
 - `ProposalViewModel.kt:301-330` свой уцелевший пункт, не сматченный ни с одним элементом proposal.items, сохраняет старую позицию (недостижимо в нормальном потоке).
+
+---
+
+## Проход #35 (17.12.2026) — задача #22 (бэклог #21), ревью
+
+**Вердикт: OK.** В revert и compensate проверка `recordingId` у `acceptedListId` теперь выполняется ДО удаления `acceptedItemIds`: при несовпадении ни один пункт не удаляется, чужой список не трогается, новый не создаётся; revert → SAVE_FAILED, Proposal остаётся ACCEPTED (в compensate — IllegalStateException до delete-цикла). Логика surviving/foreign через `itemsOf`, `basePosition`/`updateItemPosition` не изменена. Добавлены 2 теста: несовпадение recordingId с НЕПУСТЫМИ acceptedItemIds (чужой пункт цел, список 1 шт., ссылки не сброшены) и уцелевший свой пункт без текста в proposal.items (позиция 5 сохранена, без дубля, не в acceptedItemIds, список тот же). KDoc дополнен. Всего 171 тест (169 + 2), ProposalViewModelTest 33. Схема Room v5, манифест, UI/strings.xml/концепт не тронуты.
+
+### Дефекты (не блокеры)
+- `ProposalViewModel.kt:213-216, 284-288` проверка несовпадения recordingId дублируется: revert бросает исключение → catch → compensate → снова бросок → внешний catch; поведение верное, лишний бросок/перехват.
+- `ProposalViewModelTest.kt:787` в старом тесте несовпадения (emptyList) остался неиспользуемый `proposals.failUpdate = true`.
+- `ProposalViewModel.kt:202-210` проверка confirmed/ACCEPTED идёт раньше проверки acceptedListId (правильно, но в KDoc не отражено).
