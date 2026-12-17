@@ -155,3 +155,14 @@
 - Коммит 213f1a8e (и 63ae02b): изменён только `VoicePlan-concept-v3.0.md`; CI run 49994225635 — success (https://github.com/nurvad/VoicAi/actions/runs/49994225635), предыдущий 49994224136 — success.
 - Локальный концепт совпадает с репозиторием (sha/sha256 сверены кодером); в файле есть В-34, исключение MANUAL в §2/§5/§5.2/§10, остаточных «List не создаётся вручную» нет.
 - Код #13 не менялся; его CI-результат (78/78, run 49809527554/49810131585) остаётся в силе.
+
+## Проход #19 (17.12.2026) — задача #15, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `49996649577` (коммит `a7063916`) — success, https://github.com/nurvad/VoicAi/actions/runs/49996649577 ; run-коммит `49997315829` (HEAD `a6bf717e`) — success, https://github.com/nurvad/VoicAi/actions/runs/49997315829 ; шаги Build debug APK и Run unit tests — success.
+- Артефакт `test-results` (id 17090355631): **89 tests, 0 failures, 0 ignored**; ListRepositoryTest 11, AppDatabaseMigrationTest 2, ListMapperTest 5, RecordingMapperTest 7, LabelingRulesTest 9, RecordingLifecycleTest 11, InboxViewModelTest 28, ListViewModelTest 16. Тест «миграция v2 в v3 сохраняет записи и создаёт таблицы списков» и тесты listDao — passed.
+- Артефакт `app-debug-apk` (id 17088713639): внутри `app-debug.apk` 9 990 182 байт.
+- Дерево main: ListMapperTest.kt, AppDatabaseMigrationTest.kt на месте; `lists_group_manual` в strings.xml отсутствует; AndroidManifest без `<uses-permission>` (и в бинарном APK строк permission/INTERNET не найдено); токена/секретов нет; runtime-зависимости без сети/ASR; Robolectric — только testImplementation.
+
+### Ограничения
+- APK не устанавливался на устройство/эмулятор; merged-манифест проверялся поиском строк в APK (без aapt).
