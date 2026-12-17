@@ -29,7 +29,11 @@ class AppDatabaseMigrationTest {
         createV2Database(file)
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -46,7 +50,7 @@ class AppDatabaseMigrationTest {
             assertFalse(recording.confirmed)
 
             val schema = db.openHelper.writableDatabase
-            assertEquals(3, schema.version)
+            assertEquals(4, schema.version)
             assertTrue(tableExists(schema, "lists"))
             assertTrue(tableExists(schema, "list_items"))
             val indices = tableNames(schema, "PRAGMA index_list(`list_items`)")
@@ -77,7 +81,11 @@ class AppDatabaseMigrationTest {
         createV2Database(file)
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -104,6 +112,133 @@ class AppDatabaseMigrationTest {
         } finally {
             db.close()
             context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `миграция v3 в v4 создаёт таблицу reminders и сохраняет данные v3`() {
+        val context = RuntimeEnvironment.getApplication()
+        val dbName = "migration-v3-v4-test.db"
+        context.deleteDatabase(dbName)
+        val file = context.getDatabasePath(dbName)
+        file.parentFile?.mkdirs()
+        createV3Database(file)
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val schema = db.openHelper.writableDatabase
+            assertEquals(4, schema.version)
+            assertTrue(tableExists(schema, "reminders"))
+            val indices = tableNames(schema, "PRAGMA index_list(`reminders`)")
+            assertTrue("index_reminders_dueAt" in indices)
+
+            val recordings = db.inboxDao().getAll()
+            assertEquals(1, recordings.size)
+            val recording = recordings.single()
+            assertEquals("r-v3", recording.id)
+            assertEquals("Купить молоко и хлеб", recording.text)
+            assertEquals("LIST", recording.type)
+            assertEquals(85, recording.confidence)
+            assertEquals("RULES", recording.source)
+            assertEquals(1700000000000L, recording.createdAt)
+            assertEquals("RETAINED", recording.retention)
+            assertTrue(recording.confirmed)
+
+            val list = db.listDao().getList("l-v3")
+            assertNotNull(list)
+            assertEquals("Продукты", list?.name)
+            assertEquals("GROCERIES", list?.kind)
+            val items = db.listDao().itemsOf("l-v3")
+            assertEquals(1, items.size)
+            assertEquals("Молоко", items.single().text)
+
+            val reminderDao = db.reminderDao()
+            reminderDao.upsert(
+                ReminderEntity(
+                    id = "rem-1",
+                    recordingId = null,
+                    text = "Позвонить маме",
+                    dueAt = 1800000000000L,
+                    timeZone = "Europe/Moscow",
+                    method = "CRITICAL",
+                    state = "SET",
+                    createdAt = 1700000000000L,
+                    updatedAt = 1700000000000L
+                )
+            )
+            val stored = reminderDao.byId("rem-1")
+            assertNotNull(stored)
+            assertEquals("Позвонить маме", stored?.text)
+            assertEquals("CRITICAL", stored?.method)
+            assertEquals(1, reminderDao.all().size)
+        } finally {
+            db.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    private fun createV3Database(file: File) {
+        val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `recordings` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`text` TEXT NOT NULL, " +
+                    "`type` TEXT NOT NULL, " +
+                    "`confidence` INTEGER NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`retention` TEXT NOT NULL, " +
+                    "`confirmed` INTEGER NOT NULL DEFAULT 0, " +
+                    "PRIMARY KEY(`id`))"
+            )
+            db.execSQL(
+                "INSERT INTO recordings (id, text, type, confidence, source, createdAt, retention, confirmed) " +
+                    "VALUES ('r-v3', 'Купить молоко и хлеб', 'LIST', 85, 'RULES', 1700000000000, 'RETAINED', 1)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `lists` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`kind` TEXT NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`recordingId` TEXT, " +
+                    "PRIMARY KEY(`id`))"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `list_items` (" +
+                    "`id` TEXT NOT NULL, " +
+                    "`listId` TEXT NOT NULL, " +
+                    "`parentId` TEXT, " +
+                    "`text` TEXT NOT NULL, " +
+                    "`state` TEXT NOT NULL, " +
+                    "`source` TEXT NOT NULL, " +
+                    "`position` INTEGER NOT NULL, " +
+                    "`recordingId` TEXT, " +
+                    "PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`listId`) REFERENCES `lists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                    "FOREIGN KEY(`parentId`) REFERENCES `list_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_list_items_listId` ON `list_items` (`listId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_list_items_parentId` ON `list_items` (`parentId`)")
+            db.execSQL(
+                "INSERT INTO lists (id, name, kind, source, recordingId) " +
+                    "VALUES ('l-v3', 'Продукты', 'GROCERIES', 'MANUAL', NULL)"
+            )
+            db.execSQL(
+                "INSERT INTO list_items (id, listId, parentId, text, state, source, position, recordingId) " +
+                    "VALUES ('i-v3', 'l-v3', NULL, 'Молоко', 'OPEN', 'MANUAL', 0, NULL)"
+            )
+            db.execSQL("PRAGMA user_version = 3")
+        } finally {
+            db.close()
         }
     }
 

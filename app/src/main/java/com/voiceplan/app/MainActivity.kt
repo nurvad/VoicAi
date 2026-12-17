@@ -26,6 +26,8 @@ import com.voiceplan.app.inbox.InboxScreen
 import com.voiceplan.app.inbox.InboxViewModel
 import com.voiceplan.app.lists.ListViewModel
 import com.voiceplan.app.lists.ListsScreen
+import com.voiceplan.app.reminders.ReminderScreen
+import com.voiceplan.app.reminders.ReminderViewModel
 
 class MainActivity : ComponentActivity() {
     private val viewModel by lazy {
@@ -36,6 +38,11 @@ class MainActivity : ComponentActivity() {
     private val listsViewModel by lazy {
         val app = application as VoicePlanApp
         ListViewModel(app.listRepository, lifecycleScope)
+    }
+
+    private val remindersViewModel by lazy {
+        val app = application as VoicePlanApp
+        ReminderViewModel(app.reminderRepository, lifecycleScope, app.alarmScheduler)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +66,12 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     Text(stringResource(R.string.nav_lists))
                                 }
+                                TextButton(
+                                    onClick = { screen = 2 },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.nav_reminders))
+                                }
                             }
                         }
                     }
@@ -68,10 +81,10 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(padding)
                     ) {
-                        if (screen == 0) {
-                            InboxScreen(viewModel)
-                        } else {
-                            ListsScreen(listsViewModel)
+                        when (screen) {
+                            0 -> InboxScreen(viewModel)
+                            1 -> ListsScreen(listsViewModel)
+                            else -> ReminderScreen(remindersViewModel)
                         }
                     }
                 }

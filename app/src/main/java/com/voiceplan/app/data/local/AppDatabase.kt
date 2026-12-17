@@ -6,13 +6,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [RecordingEntity::class, ListEntity::class, ListItemEntity::class],
-    version = 3,
+    entities = [RecordingEntity::class, ListEntity::class, ListItemEntity::class, ReminderEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun inboxDao(): InboxDao
     abstract fun listDao(): ListDao
+    abstract fun reminderDao(): ReminderDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -51,6 +52,27 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_list_items_parentId` ON `list_items` (`parentId`)"
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `reminders` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`recordingId` TEXT, " +
+                        "`text` TEXT NOT NULL, " +
+                        "`dueAt` INTEGER NOT NULL, " +
+                        "`timeZone` TEXT NOT NULL, " +
+                        "`method` TEXT NOT NULL, " +
+                        "`state` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_reminders_dueAt` ON `reminders` (`dueAt`)"
                 )
             }
         }

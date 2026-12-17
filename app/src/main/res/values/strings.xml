@@ -60,4 +60,27 @@
     <string name="lists_collapse">Свернуть</string>
     <string name="lists_expand">Развернуть</string>
     <string name="lists_group_progress">Открыто: %1$d · Сделано: %2$d</string>
+    <string name="nav_reminders">Напоминания</string>
+    <string name="reminders_new">Новое напоминание</string>
+    <string name="reminders_text_placeholder">Текст напоминания</string>
+    <string name="reminders_date">Дата</string>
+    <string name="reminders_time">Время</string>
+    <string name="reminders_method_critical">Критичное</string>
+    <string name="reminders_method_routine">Рутинное</string>
+    <string name="reminders_add">Добавить</string>
+    <string name="reminders_ok">ОК</string>
+    <string name="reminders_cancel">Отмена</string>
+    <string name="reminders_done">Сделано</string>
+    <string name="reminders_cancel_action">Отменить</string>
+    <string name="reminders_empty">Пока нет напоминаний. Добавьте первое.</string>
+    <string name="reminders_error_save">Не удалось сохранить напоминание.</string>
+    <string name="reminders_error_load">Не удалось загрузить напоминания.</string>
+    <string name="reminders_error_action">Не удалось выполнить действие. Попробуйте ещё раз.</string>
+    <string name="reminders_retry">Повторить</string>
+    <string name="reminders_validation_past">Нельзя поставить напоминание в прошлое.</string>
+    <string name="reminders_state_suggested">Предложено</string>
+    <string name="reminders_state_set">Поставлено</string>
+    <string name="reminders_state_fired">Сработало</string>
+    <string name="reminders_state_done">Сделано</string>
+    <string name="reminders_state_cancelled">Отменено</string>
 </resources>
