@@ -801,6 +801,36 @@ class ProposalViewModelTest {
     }
 
     @Test
+    fun `revert при несовпадении recordingId у acceptedListId с непустыми acceptedItemIds не удаляет чужой пункт`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val lists = FakeListRepository()
+        val foreignList = lists.addRecordingList("Чужой", ListKind.GROCERIES, "r-другой")
+        val foreignItem = lists.addRecordingItem(foreignList.id, "Чужой пункт", "r-другой", 0)!!
+        val proposals = InMemoryProposalRepository()
+        proposals.add(
+            proposal("p-1", "r-1", items = listOf("молоко", "хлеб"), status = ProposalStatus.ACCEPTED)
+                .copy(acceptedListId = foreignList.id, acceptedItemIds = listOf(foreignItem.id))
+        )
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        assertEquals(1, lists.lists().size)
+        assertEquals(foreignList.id, lists.lists().single().id)
+        val foreignItems = lists.itemsOf(foreignList.id)
+        assertEquals(listOf(foreignItem.id), foreignItems.map { it.id })
+        assertEquals("r-другой", foreignItems.single().recordingId)
+        assertEquals(foreignList.id, accepted.acceptedListId)
+        assertEquals(listOf(foreignItem.id), accepted.acceptedItemIds)
+    }
+
+    @Test
     fun `сбой itemsOf в compensate не создаёт новый список`() = runTest {
         val inbox = InMemoryInboxRepository()
         inbox.add(recording("r-a", "Купить молоко, хлеб"))
@@ -820,6 +850,46 @@ class ProposalViewModelTest {
         assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-a")!!.status)
         assertEquals(1, lists.lists().size)
         assertEquals(oldList, lists.lists().single().id)
+    }
+
+    @Test
+    fun `compensate не переставляет и не включает в acceptedItemIds свой пункт без текста в proposal items`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        val extra = lists.addRecordingItem(listId, "Лишний", "r-1", 5)!!
+        val oldPosition = lists.itemsOf(listId).first { it.id == extra.id }.position
+        proposals.failUpdate = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        // Список не удалён и не пересоздан, уцелел с тем же id.
+        assertEquals(1, lists.lists().size)
+        assertEquals(listId, lists.lists().single().id)
+        // Лишний пункт не дублируется (ровно один) и сохраняет прежнюю позицию.
+        val items = lists.itemsOf(listId)
+        assertEquals(1, items.count { it.id == extra.id })
+        assertEquals(oldPosition, items.first { it.id == extra.id }.position)
+        assertEquals(oldPosition, 5)
+        // Лишний пункт не попал в acceptedItemIds.
+        assertTrue(extra.id !in accepted.acceptedItemIds)
+        // acceptedItemIds согласованы с восстановленными по proposal.items пунктами (идемпотентно).
+        val restored = items.filter { it.id != extra.id && it.recordingId == "r-1" }
+        assertEquals(listOf("молоко", "хлеб"), restored.map { it.text })
+        assertEquals(restored.map { it.id }.toSet(), accepted.acceptedItemIds.toSet())
+        assertEquals(3, items.size)
     }
 
     @Test
