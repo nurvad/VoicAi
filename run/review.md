@@ -212,3 +212,18 @@
 - `ReminderViewModel.kt:138-172` rollback при сбое scheduler.cancel — best-effort (при повторной ошибке возможное рассогласование БД/state).
 - `ReminderScreen.kt:57-59` defaultDue через ZoneOffset.UTC, а dueAtMillisZoned через системную зону (практически корректно, но разнобой).
 - Журнал «поставлен/сработал/расхождение» хранится только через state+updatedAt (долг к AlarmManager).
+
+---
+
+## Проход #29 (17.12.2026) — задача #17 (локальный разбор записи в Proposal), ревью
+
+**Вердикт: OK.** Домен Proposal/ProposalType/ProposalStatus без русских строк, поля acceptedListId/acceptedItemIds для revert; RuleProposalGenerator — офлайн, детерминированный (LIST при classify==LIST и ≥2 непустых частях по `,` `;` `\n` и «и», пустые отброшены, name из шапки до «:» или дефолт, kind GROCERIES/TASKS; иначе TASK; пустая запись → []); ProposalRepository (InMemory на Mutex + Room на Dispatchers.IO), Room v5 + MIGRATION_4_5 (proposals + index recordingId), миграция зарегистрирована; ProposalViewModel — suggest идемпотентен, accept LIST/TASK создают List/ListItem с source=RECORDING и recordingId, reject, revert только при recording.confirmed==false с удалением созданных пунктов/списка, rollback при сбое accept, ошибки SAVE/LOAD/ACTION_FAILED; RecordingLinkCounterImpl (открытые ListItem с recordingId + PENDING Proposal) подключён в VoicePlanApp вместо NoOpenLinksCounter и передан в InboxViewModel — гварды §5.2 работают; UI: кнопка «Предложить разбор», панель «предложение · правила v1», «Принять»/«Отклонить»/«Откатить», русские строки в strings.xml; тесты: RuleProposalGeneratorTest 9, ProposalViewModelTest 12, ProposalMapperTest 3, AppDatabaseMigrationTest 4, всего 140; манифест без разрешений; без ASR/сети/новых зависимостей; концепт не правился.
+
+### Дефекты (не блокеры)
+- `RecordingLinkCounterImpl.kt:11-13` считает и DONE-пункты (консервативно), N+1 запросов; **нет юнит-теста на сам счётчик**.
+- `ProposalViewModel.kt:56-60` `suggest` не защищён от гонки при двойном тапе (два launch могут создать дубли).
+- `ProposalViewModel.kt:168-186` `revert` неатомарен: при сбое посреди цикла часть пунктов/список удалены, Proposal остаётся ACCEPTED.
+- `TASK_LIST_NAME = "Дела"` дублирует `defaultListName()` в генераторе.
+- `ProposalGenerator.kt:14` разделитель `\s+и\s+` регистрозависим («И» не разделит).
+- `ProposalViewModel.kt:77-94` accept не проверяет явно recording.confirmed == false (прикрыто гвардом).
+- Вопрос супервизору: считать ли DONE-пункты открытой ссылкой — оставлено консервативное поведение (блокирует), §5.2 не нарушен.
