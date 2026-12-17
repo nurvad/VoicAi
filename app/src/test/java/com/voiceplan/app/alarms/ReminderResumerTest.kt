@@ -108,7 +108,7 @@ class ReminderResumerTest {
         assertEquals(ReminderState.FIRED, repo.getById("overdue")!!.state)
         assertEquals(listOf("overdue"), notified)
         assertFalse("fired" in scheduler.scheduledIds)
-        assertEquals(listOf("fired"), repo.getById("fired")!!.journal.map { it.event })
+        assertEquals(emptyList<ReminderJournalEvent>(), repo.getById("fired")!!.journal)
     }
 
     @Test
