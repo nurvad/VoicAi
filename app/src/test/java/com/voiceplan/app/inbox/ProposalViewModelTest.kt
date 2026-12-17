@@ -537,6 +537,97 @@ class ProposalViewModelTest {
         assertEquals(2, proposals.byRecording("r-1").size)
         assertNull(vm.state.value.error)
     }
+
+    @Test
+    fun `сбой update при revert с чужим ручным пунктом сохраняет его, список и согласует Proposal`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        val manual = lists.addItem(listId, "Ручной пункт")!!
+        proposals.failUpdate = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        // Список не удалён и не пересоздан, чужой пункт уцелел.
+        assertEquals(1, lists.lists().size)
+        assertEquals(listId, lists.lists().single().id)
+        assertTrue(lists.allItems().any { it.id == manual.id })
+        assertEquals(3, lists.itemsOf(listId).size)
+
+        // Свои пункты восстановлены (новые id), Proposal ACCEPTED, ссылки согласованы.
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, accepted.status)
+        assertEquals(listId, accepted.acceptedListId)
+        assertEquals(2, accepted.acceptedItemIds.size)
+        val recordingItems = lists.itemsOf(listId).filter { it.recordingId == "r-1" }
+        assertEquals(recordingItems.map { it.id }.toSet(), accepted.acceptedItemIds.toSet())
+    }
+
+    @Test
+    fun `suggest при частичном наборе добавляет только недостающее и повторно не дублирует`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        // Уже есть список с сигнатурой g-1 (LIST/Продукты/[молоко,хлеб]), но иным id.
+        proposals.add(
+            proposal(
+                "p-exist", "r-1",
+                type = ProposalType.LIST, name = "Продукты", items = listOf("молоко", "хлеб")
+            )
+        )
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, TwoProposalsGenerator(), this)
+        advanceUntilIdle()
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        val saved = proposals.byRecording("r-1")
+        // Добавлено только недостающее TASK; LIST уже есть и не продублирован.
+        assertEquals(2, saved.size)
+        assertTrue(saved.any { it.type == ProposalType.TASK })
+        assertEquals(1, saved.count { it.type == ProposalType.LIST && it.name == "Продукты" })
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+        assertEquals(2, proposals.byRecording("r-1").size)
+        assertEquals(2, vm.state.value.proposals.size)
+    }
+
+    @Test
+    fun `suggest при несовпадающем наборе восполняет все недостающие без дублей`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(
+            proposal("p-mismatch", "r-1", type = ProposalType.TASK, name = "Другое", items = emptyList())
+        )
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, TwoProposalsGenerator(), this)
+        advanceUntilIdle()
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        val saved = proposals.byRecording("r-1")
+        // Существующий не совпадает ни с одной сгенерированной сигнатурой → восполняются обе.
+        assertEquals(3, saved.size)
+        assertTrue(saved.any { it.type == ProposalType.LIST && it.name == "Продукты" && it.items == listOf("молоко", "хлеб") })
+        assertTrue(saved.any { it.type == ProposalType.TASK && it.name == "Купить хлеб" })
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+        assertEquals(3, proposals.byRecording("r-1").size)
+        assertEquals(3, vm.state.value.proposals.size)
+    }
 }
 
 private class TwoProposalsGenerator : ProposalGenerator {
@@ -735,6 +826,7 @@ private class FailingUpdateProposalRepository : ProposalRepository {
     override suspend fun all(): List<Proposal> = delegate.all()
     override suspend fun byRecording(recordingId: String): List<Proposal> =
         delegate.byRecording(recordingId)
+    override suspend fun delete(id: String) = delegate.delete(id)
 }
 
 private class FailingProposalRepository : ProposalRepository {
@@ -750,4 +842,5 @@ private class FailingProposalRepository : ProposalRepository {
     }
 
     override suspend fun byRecording(recordingId: String): List<Proposal> = emptyList()
+    override suspend fun delete(id: String) = Unit
 }

@@ -62,11 +62,15 @@ class ProposalViewModel(
                         return@launch
                     }
                     val existing = proposalRepository.byRecording(recordingId)
-                    if (existing.isEmpty()) {
-                        val generated = generator.propose(recording)
+                    // Контентное дополнение: добавляем только предложения, которых ещё нет
+                    // в наборе (нет предложения с тем же type && name && items).
+                    val existingKeys = existing.map { Triple(it.type, it.name, it.items) }.toSet()
+                    val missing = generator.propose(recording)
+                        .filter { p -> Triple(p.type, p.name, p.items) !in existingKeys }
+                    if (missing.isNotEmpty()) {
                         val addedIds = mutableListOf<String>()
                         try {
-                            generated.forEach { proposalRepository.add(it); addedIds.add(it.id) }
+                            missing.forEach { proposalRepository.add(it); addedIds.add(it.id) }
                         } catch (e: Exception) {
                             withContext(NonCancellable) {
                                 addedIds.forEach { id ->
@@ -233,8 +237,14 @@ class ProposalViewModel(
     }
 
     /**
-     * Компенсирует сбой revert: удаляет частично удалённые пункты и список и пересоздаёт их.
-     * Ограничение: пересозданные пункты получают новые id и состояние OPEN (DONE-отметки теряются) —
+     * Компенсирует сбой revert: удаляет только пункты, отмеченные в acceptedItemIds, затем
+     * восстанавливает список и пункты предложения и возвращает Proposal в ACCEPTED.
+     * Чужие (MANUAL/инородные) пункты в acceptedListId сохраняются: если в списке после удаления
+     * своих пунктов остались чужие — список не удаляется и не пересоздаётся, а переиспользуется
+     * (свои пункты добавляются обратно в этот же список, acceptedListId остаётся его id).
+     * Список удаляется и создаётся заново только если он после удаления своих пунктов пуст
+     * или отсутствует.
+     * Ограничение: восстановленные пункты получают новые id и состояние OPEN (DONE-отметки теряются) —
      * осознанное ограничение до появления транзакционного API.
      */
     private suspend fun compensate(proposal: Proposal) {
@@ -246,18 +256,27 @@ class ProposalViewModel(
             } catch (_: Exception) {
             }
         }
-        proposal.acceptedListId?.let { id ->
+        val targetList = proposal.acceptedListId?.let { listId ->
             try {
-                val list = listRepository.getList(id)
-                if (list != null && list.recordingId == proposal.recordingId) {
-                    listRepository.deleteList(id)
+                val existing = listRepository.getList(listId)
+                if (existing != null && existing.recordingId == proposal.recordingId) {
+                    // Остались чужие пункты — переиспользуем существующий список.
+                    if (listRepository.itemsOf(listId).isNotEmpty()) {
+                        existing
+                    } else {
+                        // Список остался пустым — удаляем и пересоздаём ниже.
+                        listRepository.deleteList(listId)
+                        null
+                    }
+                } else {
+                    null
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                null
             }
-        }
-        val list = listRepository.addRecordingList(
+        } ?: listRepository.addRecordingList(
             proposal.name,
             proposal.listKind,
             proposal.recordingId
@@ -269,7 +288,7 @@ class ProposalViewModel(
         }
         texts.forEachIndexed { index, text ->
             val item = listRepository.addRecordingItem(
-                list.id,
+                targetList.id,
                 text,
                 proposal.recordingId,
                 index
@@ -279,7 +298,7 @@ class ProposalViewModel(
         proposalRepository.update(
             proposal.copy(
                 status = ProposalStatus.ACCEPTED,
-                acceptedListId = list.id,
+                acceptedListId = targetList.id,
                 acceptedItemIds = itemIds.toList()
             )
         )

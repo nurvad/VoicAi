@@ -11,6 +11,8 @@ class RuleProposalGenerator(
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) : ProposalGenerator {
 
+    // Явный перечень [иИ] вместо IGNORE_CASE/UNICODE_CASE: на JVM/Android IGNORE_CASE
+    // не делает регистр кириллицы независимым, поэтому оба регистра перечислены явно.
     private val delimiter = Regex("[,;\\n]|\\s+[иИ]\\s+")
     private val groceriesMarkers = listOf(
         "купить", "молоко", "хлеб", "продукт", "яйца", "творог", "кофе"

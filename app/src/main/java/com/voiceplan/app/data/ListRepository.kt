@@ -27,9 +27,9 @@ interface ListRepository {
 
     suspend fun getList(id: String): VoicePlanList? = null
 
-    suspend fun deleteList(id: String) {}
+    suspend fun deleteList(id: String) = throw UnsupportedOperationException()
 
-    suspend fun deleteItem(id: String) {}
+    suspend fun deleteItem(id: String) = throw UnsupportedOperationException()
 }
 
 class InMemoryListRepository : ListRepository {
