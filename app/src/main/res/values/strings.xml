@@ -75,6 +75,9 @@
     <string name="reminders_cancel">Отмена</string>
     <string name="reminders_done">Сделано</string>
     <string name="reminders_cancel_action">Отменить</string>
+    <string name="reminders_edit">Изменить</string>
+    <string name="reminders_edit_title">Изменить напоминание</string>
+    <string name="reminders_edit_save">Сохранить</string>
     <string name="reminders_empty">Пока нет напоминаний. Добавьте первое.</string>
     <string name="reminders_error_save">Не удалось сохранить напоминание.</string>
     <string name="reminders_error_load">Не удалось загрузить напоминания.</string>

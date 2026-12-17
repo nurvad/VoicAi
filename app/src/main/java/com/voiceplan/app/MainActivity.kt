@@ -2,6 +2,7 @@
 
 package com.voiceplan.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,13 +16,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
+import com.voiceplan.app.alarms.AlarmConstants
 import com.voiceplan.app.domain.RuleProposalGenerator
 import com.voiceplan.app.inbox.InboxScreen
 import com.voiceplan.app.inbox.InboxViewModel
@@ -32,6 +32,9 @@ import com.voiceplan.app.reminders.ReminderScreen
 import com.voiceplan.app.reminders.ReminderViewModel
 
 class MainActivity : ComponentActivity() {
+    private val screenState = mutableIntStateOf(0)
+    private val focusReminderState = mutableStateOf<String?>(null)
+
     private val viewModel by lazy {
         val app = application as VoicePlanApp
         InboxViewModel(app.inboxRepository, lifecycleScope, app.recordingLinkCounter)
@@ -60,27 +63,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyFocusIntent(intent)
         setContent {
             MaterialTheme {
-                var screen by rememberSaveable { mutableIntStateOf(0) }
+                val screen = screenState
+                val focusReminderId = focusReminderState
                 Scaffold(
                     bottomBar = {
                         Surface {
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 TextButton(
-                                    onClick = { screen = 0 },
+                                    onClick = { screen.intValue = 0 },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(stringResource(R.string.nav_inbox))
                                 }
                                 TextButton(
-                                    onClick = { screen = 1 },
+                                    onClick = { screen.intValue = 1 },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(stringResource(R.string.nav_lists))
                                 }
                                 TextButton(
-                                    onClick = { screen = 2 },
+                                    onClick = { screen.intValue = 2 },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(stringResource(R.string.nav_reminders))
@@ -94,14 +99,32 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(padding)
                     ) {
-                        when (screen) {
+                        when (screen.intValue) {
                             0 -> InboxScreen(viewModel, proposalsViewModel)
                             1 -> ListsScreen(listsViewModel)
-                            else -> ReminderScreen(remindersViewModel)
+                            else -> ReminderScreen(
+                                viewModel = remindersViewModel,
+                                focusReminderId = focusReminderId.value,
+                                onFocusConsumed = { focusReminderState.value = null }
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyFocusIntent(intent)
+    }
+
+    private fun applyFocusIntent(intent: Intent?) {
+        val reminderId = intent?.getStringExtra(AlarmConstants.EXTRA_REMINDER_ID) ?: return
+        if (reminderId.isNotEmpty()) {
+            screenState.intValue = 2
+            focusReminderState.value = reminderId
         }
     }
 }

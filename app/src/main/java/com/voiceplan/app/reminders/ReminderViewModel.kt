@@ -39,7 +39,8 @@ class ReminderViewModel(
         val reminders: List<Reminder> = emptyList(),
         val error: UiError? = null,
         val validationError: ValidationError? = null,
-        val createdCount: Int = 0
+        val createdCount: Int = 0,
+        val editedCount: Int = 0
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -135,6 +136,91 @@ class ReminderViewModel(
 
     fun cancel(id: String) {
         runAction(id, ReminderRules.Transition.CANCEL)
+    }
+
+    /*
+     * Редактирование и перенос срока: допустимо только для SET/FIRED.
+     * Новое состояние — SET (перевооружение, без ReminderRules-перехода):
+     * перенос срока равен новой постановке, в журнал добавляется scheduled.
+     * cancel → repository.update → scheduler.schedule; сбой schedule после
+     * успешного update даёт SAVE_FAILED, при этом БД уже содержит новое
+     * состояние (согласовано с cancel: будильника нет, напоминание остаётся SET).
+     */
+    fun edit(
+        id: String,
+        text: String,
+        dueAtMillisZoned: Long,
+        timeZone: String,
+        method: ReminderMethod
+    ) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        clearErrors()
+        scope.launch {
+            val current = try {
+                repository.getById(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                return@launch
+            }
+            if (current == null ||
+                (current.state != ReminderState.SET && current.state != ReminderState.FIRED)
+            ) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                return@launch
+            }
+            val currentTime = now()
+            if (ReminderRules.pastDenial(dueAtMillisZoned, currentTime) != null) {
+                _state.update { it.copy(validationError = ValidationError.PAST_DUE) }
+                return@launch
+            }
+            val updated = current.copy(
+                text = trimmed,
+                dueAtMillisZoned = dueAtMillisZoned,
+                timeZone = timeZone,
+                method = method,
+                state = ReminderState.SET,
+                updatedAt = currentTime,
+                journal = current.journal + ReminderJournal.scheduled(currentTime)
+            )
+            try {
+                scheduler.cancel(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                return@launch
+            }
+            try {
+                repository.update(updated)
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { rescheduleQuietly(current) }
+                throw e
+            } catch (e: Exception) {
+                withContext(NonCancellable) { rescheduleQuietly(current) }
+                _state.update { it.copy(error = UiError.SAVE_FAILED) }
+                return@launch
+            }
+            try {
+                scheduler.schedule(updated)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.SAVE_FAILED) }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    reminders = it.reminders.map { r -> if (r.id == id) updated else r },
+                    error = null,
+                    validationError = null,
+                    editedCount = it.editedCount + 1
+                )
+            }
+            reload()
+        }
     }
 
     private fun runAction(id: String, transition: ReminderRules.Transition) {

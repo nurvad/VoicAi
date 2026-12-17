@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,13 +70,19 @@ import java.time.format.DateTimeFormatter
 import java.util.TimeZone
 
 @Composable
-fun ReminderScreen(viewModel: ReminderViewModel) {
+fun ReminderScreen(
+    viewModel: ReminderViewModel,
+    focusReminderId: String? = null,
+    onFocusConsumed: () -> Unit = {}
+) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var canScheduleExact by remember { mutableStateOf(context.canScheduleExactAlarms()) }
     var waitingSettings by remember { mutableStateOf(false) }
     var settingsError by remember { mutableStateOf(false) }
+    var highlightedId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
     val zone: ZoneId = remember { TimeZone.getDefault().toZoneId() }
     val defaultDue = remember { LocalDateTime.now(zone).plusHours(1) }
     val defaultDateMillis = remember {
@@ -117,6 +125,22 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var lastCreatedCount by rememberSaveable { mutableStateOf(state.createdCount) }
+    var editingReminder by remember { mutableStateOf<Reminder?>(null) }
+    var editText by rememberSaveable { mutableStateOf("") }
+    var editDateMillis by rememberSaveable { mutableStateOf(defaultDateMillis) }
+    var editHour by rememberSaveable { mutableStateOf(defaultDue.hour) }
+    var editMinute by rememberSaveable { mutableStateOf(defaultDue.minute) }
+    var editMethod by rememberSaveable { mutableStateOf(ReminderMethod.ROUTINE) }
+    var editShowDatePicker by remember { mutableStateOf(false) }
+    var editShowTimePicker by remember { mutableStateOf(false) }
+    var lastEditedCount by rememberSaveable { mutableStateOf(state.editedCount) }
+
+    LaunchedEffect(state.editedCount) {
+        if (state.editedCount != lastEditedCount) {
+            lastEditedCount = state.editedCount
+            editingReminder = null
+        }
+    }
 
     LaunchedEffect(state.createdCount) {
         if (state.createdCount != lastCreatedCount) {
@@ -125,11 +149,39 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
         }
     }
 
+    LaunchedEffect(focusReminderId, state.reminders) {
+        val id = focusReminderId ?: return@LaunchedEffect
+        val index = state.reminders.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            highlightedId = id
+            onFocusConsumed()
+        } else if (state.reminders.isNotEmpty()) {
+            onFocusConsumed()
+        }
+    }
+
+    LaunchedEffect(highlightedId) {
+        val id = highlightedId ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(1500L)
+        if (highlightedId == id) highlightedId = null
+    }
+
     val date = remember(dateMillis) {
         Instant.ofEpochMilli(dateMillis).atZone(ZoneOffset.UTC).toLocalDate()
     }
     val dueAtMillis = remember(date, hour, minute, zone) {
         LocalDateTime.of(date, LocalTime.of(hour, minute))
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+    }
+
+    val editDate = remember(editDateMillis) {
+        Instant.ofEpochMilli(editDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    }
+    val editDueAtMillis = remember(editDate, editHour, editMinute, zone) {
+        LocalDateTime.of(editDate, LocalTime.of(editHour, editMinute))
             .atZone(zone)
             .toInstant()
             .toEpochMilli()
@@ -297,6 +349,7 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .weight(1f)
@@ -305,8 +358,23 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
                 items(state.reminders, key = { it.id }) { reminder ->
                     ReminderCard(
                         reminder = reminder,
+                        highlighted = highlightedId == reminder.id,
                         onComplete = { viewModel.complete(reminder.id) },
-                        onCancel = { viewModel.cancel(reminder.id) }
+                        onCancel = { viewModel.cancel(reminder.id) },
+                        onEdit = {
+                            val localDue = Instant.ofEpochMilli(reminder.dueAtMillisZoned)
+                                .atZone(zone)
+                                .toLocalDateTime()
+                            editText = reminder.text
+                            editDateMillis = localDue.toLocalDate()
+                                .atStartOfDay(ZoneOffset.UTC)
+                                .toInstant()
+                                .toEpochMilli()
+                            editHour = localDue.hour
+                            editMinute = localDue.minute
+                            editMethod = reminder.method
+                            editingReminder = reminder
+                        }
                     )
                 }
             }
@@ -365,18 +433,179 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
             }
         )
     }
+
+    val editing = editingReminder
+    if (editing != null) {
+        AlertDialog(
+            onDismissRequest = { editingReminder = null },
+            title = { Text(stringResource(R.string.reminders_edit_title)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editText,
+                        onValueChange = { editText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.reminders_text_placeholder)) }
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { editShowDatePicker = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(editDate.format(DATE_FORMAT) + " · " + stringResource(R.string.reminders_date))
+                        }
+                        OutlinedButton(
+                            onClick = { editShowTimePicker = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                LocalTime.of(editHour, editMinute).format(TIME_FORMAT) + " · " +
+                                    stringResource(R.string.reminders_time)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = editMethod == ReminderMethod.CRITICAL,
+                            onClick = { editMethod = ReminderMethod.CRITICAL },
+                            label = { Text(stringResource(R.string.reminders_method_critical)) }
+                        )
+                        FilterChip(
+                            selected = editMethod == ReminderMethod.ROUTINE,
+                            onClick = { editMethod = ReminderMethod.ROUTINE },
+                            label = { Text(stringResource(R.string.reminders_method_routine)) }
+                        )
+                    }
+                    if (state.validationError == ReminderViewModel.ValidationError.PAST_DUE) {
+                        Text(
+                            text = stringResource(R.string.reminders_validation_past),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (state.error == ReminderViewModel.UiError.SAVE_FAILED) {
+                        Text(
+                            text = stringResource(R.string.reminders_error_save),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (state.error == ReminderViewModel.UiError.ACTION_FAILED) {
+                        Text(
+                            text = stringResource(R.string.reminders_error_action),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.edit(
+                            editing.id,
+                            editText,
+                            editDueAtMillis,
+                            zone.id,
+                            editMethod
+                        )
+                    },
+                    enabled = editText.isNotBlank()
+                ) {
+                    Text(stringResource(R.string.reminders_edit_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingReminder = null }) {
+                    Text(stringResource(R.string.reminders_cancel))
+                }
+            }
+        )
+    }
+
+    if (editShowDatePicker) {
+        val editDatePickerState = rememberDatePickerState(initialSelectedDateMillis = editDateMillis)
+        DatePickerDialog(
+            onDismissRequest = { editShowDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editDatePickerState.selectedDateMillis?.let { editDateMillis = it }
+                        editShowDatePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.reminders_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editShowDatePicker = false }) {
+                    Text(stringResource(R.string.reminders_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = editDatePickerState)
+        }
+    }
+
+    if (editShowTimePicker) {
+        val editTimePickerState = rememberTimePickerState(
+            initialHour = editHour,
+            initialMinute = editMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { editShowTimePicker = false },
+            title = { Text(stringResource(R.string.reminders_time)) },
+            text = { TimePicker(state = editTimePickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editHour = editTimePickerState.hour
+                        editMinute = editTimePickerState.minute
+                        editShowTimePicker = false
+                    }
+                ) {
+                    Text(stringResource(R.string.reminders_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editShowTimePicker = false }) {
+                    Text(stringResource(R.string.reminders_cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun ReminderCard(
     reminder: Reminder,
+    highlighted: Boolean,
     onComplete: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onEdit: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
+            .padding(bottom = 8.dp),
+        colors = if (highlighted) {
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            )
+        } else {
+            CardDefaults.cardColors()
+        }
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -419,6 +648,12 @@ private fun ReminderCard(
                     enabled = reminder.state == ReminderState.SET || reminder.state == ReminderState.FIRED
                 ) {
                     Text(stringResource(R.string.reminders_done))
+                }
+                TextButton(
+                    onClick = onEdit,
+                    enabled = reminder.state == ReminderState.SET || reminder.state == ReminderState.FIRED
+                ) {
+                    Text(stringResource(R.string.reminders_edit))
                 }
                 TextButton(
                     onClick = onCancel,
