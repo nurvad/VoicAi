@@ -59,13 +59,20 @@ private class RecordingResumerTestRepository : ReminderRepository {
     val items = mutableListOf<Reminder>()
     private val mutex = Mutex()
 
-    override suspend fun add(reminder: Reminder) = mutex.withLock { items.add(reminder) }
-    override suspend fun update(reminder: Reminder) = mutex.withLock {
-        val i = items.indexOfFirst { it.id == reminder.id }
-        if (i != -1) items[i] = reminder
+    override suspend fun add(reminder: Reminder) {
+        mutex.withLock { items.add(reminder) }
     }
 
-    override suspend fun delete(id: String) = mutex.withLock { items.removeAll { it.id == id } }
+    override suspend fun update(reminder: Reminder) {
+        mutex.withLock {
+            val i = items.indexOfFirst { it.id == reminder.id }
+            if (i != -1) items[i] = reminder
+        }
+    }
+
+    override suspend fun delete(id: String) {
+        mutex.withLock { items.removeAll { it.id == id } }
+    }
     override suspend fun all(): List<Reminder> = mutex.withLock { items.toList() }
     override suspend fun getById(id: String): Reminder? = mutex.withLock {
         items.firstOrNull { it.id == id }
