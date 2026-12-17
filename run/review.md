@@ -227,3 +227,16 @@
 - `ProposalGenerator.kt:14` разделитель `\s+и\s+` регистрозависим («И» не разделит).
 - `ProposalViewModel.kt:77-94` accept не проверяет явно recording.confirmed == false (прикрыто гвардом).
 - Вопрос супервизору: считать ли DONE-пункты открытой ссылкой — оставлено консервативное поведение (блокирует), §5.2 не нарушен.
+
+---
+
+## Проходы #30–#31 (17.12.2026) — задача #18 (бэклог #17), ревью
+
+- **#30: CHANGES.** Почти весь бэклог закрыт (KDoc+тест RecordingLinkCounterImpl 6 кейсов, Mutex в suggest, компенсация revert, ProposalDefaults, проверка confirmed в accept, «и»), но блокер: `RegexOption.IGNORE_CASE` не делает кириллицу регистронезависимой на JVM/Android (нужен UNICODE_CASE) — «Купить хлеб И молоко» не делилось. Не-блокеры: revert/accept при отмене корутины (компенсация не в NonCancellable), компенсация не атомарна, TASK-имя константой, частичный сбой suggest не откатывался, нет KDoc об ограничении compensate (новые id, OPEN).
+- **#31: OK.** Блокер закрыт: разделитель `\s+[иИ]\s+` (явно оба регистра, без IGNORE_CASE); тесты «Купить хлеб И молоко» → LIST из 2 пунктов и «Индия» не делится — passed в CI (RuleProposalGeneratorTest 11/11). revert/accept: компенсация и rollback в `withContext(NonCancellable)`, CancellationException пробрасывается после компенсации; accept берёт имя через `ProposalDefaults.defaultListName(ListKind.TASKS)`; suggest откатывает добавленные в этом вызове предложения через `delete` (ProposalRepository/DAO/Room/InMemory) и повторный suggest дополняет; KDoc на compensate. Тесты 157/157. Схема Room v5 без изменений (только DELETE-запрос), манифест без разрешений, UI/strings.xml/концепт не тронуты.
+
+### Дефекты (не блокеры)
+- `ProposalViewModel.kt:240-259` compensate удаляет список без проверки чужих пунктов (если в список добавили ручной пункт — он потеряется при сбойном revert); KDoc упоминает только потерю DONE-отметок.
+- no-op дефолты `delete(id)`/`deleteItem`/`deleteList` в интерфейсах — забытая реализация молча не выполнит откат (обе реализации переопределяют).
+- Повторный suggest при непустом частичном наборе не делает top-up (строгая идемпотентность; откат при сбое теперь атомарен).
+- `ProposalGenerator.kt:14` явный перечень `[иИ]` — комментарий о выборе формы не добавлен.

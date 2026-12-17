@@ -190,3 +190,15 @@
 
 ### Ограничения
 - Функциональное поведение UI на устройстве/эмуляторе не проверялось; вывод по 140/140 тестам и сборке APK.
+
+## Проходы #23–#24 (17.12.2026) — задача #18, CI и APK (vp-tester)
+
+**Результат: PASS (финал — проход #24).**
+- Проход #23: run 50015383266 (ac1a3663) success, 154/154 (промежуточный run 50014970988 на 82b7636e — failure, исправлен); ревью #30 → CHANGES (кириллическое «И»).
+- Проход #24: run `50018073760` (commit 7670f704, HEAD main) — success, https://github.com/nurvad/VoicAi/actions/runs/50018073760 ; шаги Build debug APK и Run unit tests — success; последующих run нет.
+- Артефакт `test-results` (id 17099735846): **157 tests, 0 failures, 0 ignored**; ProposalViewModelTest 21, RuleProposalGeneratorTest 11, RecordingLinkCounterImplTest 6, остальные без изменений (итого 15 классов). В RuleProposalGeneratorTest passed: «LIST разбивается по слову и», «... без учёта регистра», «Индия внутри слова не делится».
+- Артефакт `app-debug-apk` (id 17098312836): внутри `app-debug.apk` 10 119 556 байт.
+- Дерево main: путей android/... нет; AppDatabase version 5 (миграции 1_2…4_5, новых нет); AndroidManifest без `<uses-permission>`; gradle-файлы и strings.xml по хешам совпадают с 17c38394 (не менялись); коммит 7670f704 изменил только 7 Kotlin + run/log.md + run/tasks.md; токена/секретов нет.
+
+### Ограничения
+- Сборка/тесты только через CI; полный аудит всего содержимого репозитория на секреты не проводился (проверены изменённые файлы и дерево).
