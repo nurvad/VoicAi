@@ -75,4 +75,57 @@ class RoomListRepository(
     override suspend fun itemsOf(listId: String): List<ListItem> = withContext(ioDispatcher) {
         dao.itemsOf(listId).map { it.toDomain() }
     }
+
+    override suspend fun addRecordingList(
+        name: String,
+        kind: ListKind,
+        recordingId: String
+    ): VoicePlanList = withContext(ioDispatcher) {
+        val list = VoicePlanList(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            kind = kind,
+            source = ListSource.RECORDING,
+            recordingId = recordingId
+        )
+        dao.insertList(list.toEntity())
+        list
+    }
+
+    override suspend fun addRecordingItem(
+        listId: String,
+        text: String,
+        recordingId: String,
+        position: Int
+    ): ListItem? = withContext(ioDispatcher) {
+        if (dao.getList(listId) == null) return@withContext null
+        val item = ListItem(
+            id = UUID.randomUUID().toString(),
+            listId = listId,
+            parentId = null,
+            text = text.trim(),
+            state = ListItemState.OPEN,
+            source = ListSource.RECORDING,
+            position = position,
+            recordingId = recordingId
+        )
+        dao.insertItem(item.toEntity())
+        item
+    }
+
+    override suspend fun getList(id: String): VoicePlanList? = withContext(ioDispatcher) {
+        dao.getList(id)?.toDomain()
+    }
+
+    override suspend fun deleteList(id: String) {
+        withContext(ioDispatcher) {
+            dao.deleteList(id)
+        }
+    }
+
+    override suspend fun deleteItem(id: String) {
+        withContext(ioDispatcher) {
+            dao.deleteItem(id)
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.voiceplan.app.inbox
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,13 +27,17 @@ import androidx.compose.ui.unit.sp
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.ConfirmBlockReason
 import com.voiceplan.app.domain.DeleteBlockReason
+import com.voiceplan.app.domain.Proposal
+import com.voiceplan.app.domain.ProposalStatus
+import com.voiceplan.app.domain.ProposalType
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
 import com.voiceplan.app.domain.ThoughtType
 
 @Composable
-fun InboxScreen(viewModel: InboxViewModel) {
+fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel) {
     val state by viewModel.state.collectAsState()
+    val proposalState by proposalsViewModel.state.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -78,6 +84,33 @@ fun InboxScreen(viewModel: InboxViewModel) {
                 Text(stringResource(R.string.inbox_retry))
             }
         }
+        if (proposalState.error == ProposalViewModel.UiError.SAVE_FAILED) {
+            Text(
+                text = stringResource(R.string.proposal_error_save),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (proposalState.error == ProposalViewModel.UiError.ACTION_FAILED) {
+            Text(
+                text = stringResource(R.string.proposal_error_action),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (proposalState.error == ProposalViewModel.UiError.LOAD_FAILED) {
+            Text(
+                text = stringResource(R.string.proposal_error_load),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Button(
+                onClick = proposalsViewModel::retry,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(stringResource(R.string.proposal_retry))
+            }
+        }
         if (state.records.isEmpty()) {
             Text(
                 text = stringResource(R.string.inbox_empty),
@@ -93,6 +126,11 @@ fun InboxScreen(viewModel: InboxViewModel) {
                 items(state.records, key = { it.id }) { record ->
                     RecordingCard(
                         record = record,
+                        proposals = proposalState.proposals.filter { it.recordingId == record.id },
+                        onSuggest = proposalsViewModel::suggest,
+                        onAccept = proposalsViewModel::accept,
+                        onReject = proposalsViewModel::reject,
+                        onRevert = proposalsViewModel::revert,
                         onConfirmClick = viewModel::requestConfirm,
                         onDeleteClick = viewModel::requestConfirm
                     )
@@ -223,6 +261,11 @@ private fun deleteBlockText(reason: DeleteBlockReason): String = when (reason) {
 @Composable
 private fun RecordingCard(
     record: Recording,
+    proposals: List<Proposal>,
+    onSuggest: (String) -> Unit,
+    onAccept: (String) -> Unit,
+    onReject: (String) -> Unit,
+    onRevert: (String) -> Unit,
     onConfirmClick: (String) -> Unit,
     onDeleteClick: (String) -> Unit
 ) {
@@ -260,12 +303,84 @@ private fun RecordingCard(
                     Text(stringResource(R.string.inbox_delete))
                 }
             } else {
+                if (proposals.isNotEmpty()) {
+                    ProposalsPanel(
+                        proposals = proposals,
+                        onAccept = onAccept,
+                        onReject = onReject,
+                        onRevert = onRevert
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onSuggest(record.id) },
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(stringResource(R.string.inbox_propose))
+                }
                 Button(
                     onClick = { onConfirmClick(record.id) },
                     modifier = Modifier.padding(top = 8.dp)
                 ) {
                     Text(stringResource(R.string.recording_confirm))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProposalsPanel(
+    proposals: List<Proposal>,
+    onAccept: (String) -> Unit,
+    onReject: (String) -> Unit,
+    onRevert: (String) -> Unit
+) {
+    Column(modifier = Modifier.padding(top = 8.dp)) {
+        Text(
+            text = stringResource(R.string.proposal_signature),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        proposals.forEach { proposal ->
+            val extra = if (proposal.type == ProposalType.LIST && proposal.items.isNotEmpty()) {
+                " · " + stringResource(R.string.proposal_items_count, proposal.items.size)
+            } else {
+                ""
+            }
+            Text(
+                text = proposal.name + extra,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            when (proposal.status) {
+                ProposalStatus.PENDING -> Row(modifier = Modifier.padding(top = 4.dp)) {
+                    Button(
+                        onClick = { onAccept(proposal.id) },
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Text(stringResource(R.string.proposal_accept))
+                    }
+                    OutlinedButton(onClick = { onReject(proposal.id) }) {
+                        Text(stringResource(R.string.proposal_reject))
+                    }
+                }
+                ProposalStatus.ACCEPTED -> Row(modifier = Modifier.padding(top = 4.dp)) {
+                    Text(
+                        text = stringResource(R.string.proposal_status_accepted),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 12.dp, top = 8.dp)
+                    )
+                    OutlinedButton(onClick = { onRevert(proposal.id) }) {
+                        Text(stringResource(R.string.proposal_revert))
+                    }
+                }
+                ProposalStatus.REJECTED -> Text(
+                    text = stringResource(R.string.proposal_status_rejected),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
     }
