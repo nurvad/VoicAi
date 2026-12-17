@@ -473,6 +473,7 @@ class ReminderViewModelTest {
             text = "Напоминание",
             dueAtMillisZoned = fixedNow + 1_000L,
             timeZone = "UTC",
+            state = ReminderState.SET,
             createdAt = 1_000L,
             updatedAt = 1_000L
         )
@@ -555,6 +556,7 @@ class ReminderViewModelTest {
             text = "Напоминание",
             dueAtMillisZoned = fixedNow + 1_000L,
             timeZone = "UTC",
+            state = ReminderState.SET,
             createdAt = 1_000L,
             updatedAt = 1_000L
         )
@@ -584,6 +586,7 @@ class ReminderViewModelTest {
             text = "Напоминание",
             dueAtMillisZoned = fixedNow + 1_000L,
             timeZone = "UTC",
+            state = ReminderState.SET,
             createdAt = 1_000L,
             updatedAt = 1_000L
         )
