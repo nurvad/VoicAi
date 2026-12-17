@@ -256,3 +256,14 @@
 
 ### Ограничения
 - Только GitHub API и артефакты CI; реальное поведение UI на устройстве не проверялось.
+
+## Проход #30 (17.12.2026) — задача #24, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `50058083099` (5d18c5bb, код) — success, https://github.com/nurvad/VoicAi/actions/runs/50058083099 ; финальный run `50059233015` (2fd687b0, HEAD main) — success, https://github.com/nurvad/VoicAi/actions/runs/50059233015 ; шаги Build debug APK и Run unit tests — success.
+- Артефакт `test-results` (id 17119975195): **173 tests, 0 failures, 0 ignored**; ReminderViewModelTest 18, ProposalViewModelTest 33, ListMapperTest 5, остальные без изменений (15 классов, сумма 173).
+- Артефакт `app-debug-apk` (id 17117624623): zip 9 689 574 б, внутри `app-debug.apk` 10 120 820 байт.
+- Дерево main (2fd687b): путей android/... нет; AppDatabase version 5 (миграции 1_2…4_5, новых нет); AndroidManifest без `<uses-permission>`; в strings.xml есть lists_unnamed; gradle-файлы в коммитах #24 не менялись (изменены логика, тесты, strings, run/*); токена/секретов нет (скан 90 файлов).
+
+### Ограничения
+- Функциональный прогон на устройстве/эмуляторе не выполнялся; проверка по CI и артефактам.
