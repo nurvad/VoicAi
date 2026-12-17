@@ -9,10 +9,12 @@ import com.voiceplan.app.domain.ReminderState
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReminderViewModel(
     private val repository: ReminderRepository,
@@ -115,56 +117,64 @@ class ReminderViewModel(
     private fun runAction(id: String, transition: ReminderRules.Transition) {
         clearErrors()
         scope.launch {
-            try {
-                val current = repository.getById(id)
-                if (current == null) {
+            val (current, updated) = try {
+                val found = repository.getById(id)
+                if (found == null) {
                     _state.update { it.copy(error = UiError.ACTION_FAILED) }
                     return@launch
                 }
-                val nextState = ReminderRules.apply(current.state, transition)
+                val nextState = ReminderRules.apply(found.state, transition)
                 if (nextState == null) {
                     _state.update { it.copy(error = UiError.ACTION_FAILED) }
                     return@launch
                 }
-                val updated = current.copy(
-                    state = nextState,
-                    updatedAt = now()
-                )
-                repository.update(updated)
-                try {
-                    scheduler.cancel(id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    rollbackUpdate(current)
-                    _state.update { it.copy(error = UiError.ACTION_FAILED) }
-                    return@launch
-                }
-                _state.update {
-                    it.copy(reminders = it.reminders.map { r -> if (r.id == id) updated else r })
-                }
+                found to found.copy(state = nextState, updatedAt = now())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = UiError.ACTION_FAILED) }
                 return@launch
             }
+            try {
+                scheduler.cancel(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                return@launch
+            }
+            // Будильник снят, но персист ещё не менялся. Если update падает, возвращаем
+            // будильник на место (best-effort), чтобы не оставалось тихого рассогласования
+            // БД/state со снятым будильником.
+            try {
+                repository.update(updated)
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { rescheduleQuietly(current) }
+                throw e
+            } catch (e: Exception) {
+                withContext(NonCancellable) { rescheduleQuietly(current) }
+                _state.update { it.copy(error = UiError.SAVE_FAILED) }
+                return@launch
+            }
+            _state.update {
+                it.copy(reminders = it.reminders.map { r -> if (r.id == id) updated else r })
+            }
             reload()
+        }
+    }
+
+    private suspend fun rescheduleQuietly(reminder: Reminder) {
+        try {
+            scheduler.schedule(reminder)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
     private suspend fun rollbackAdd(id: String) {
         try {
             repository.delete(id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-        }
-    }
-
-    private suspend fun rollbackUpdate(previous: Reminder) {
-        try {
-            repository.update(previous)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

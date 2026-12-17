@@ -194,6 +194,14 @@ class ProposalViewModel(
         }
     }
 
+    /**
+     * Откатывает принятое предложение в PENDING до подтверждения записи.
+     * Порядок проверок: confirmed (recording) и status == ACCEPTED → несовпадение recordingId
+     * у acceptedListId. Несовпадение recordingId проверяется ДО удаления acceptedItemIds:
+     * при несовпадении ни один пункт не удаляется, чужой список не изменяется и не удаляется,
+     * новый список не создаётся; revert завершается SAVE_FAILED сам, без вызова compensate,
+     * Proposal остаётся ACCEPTED (acceptedListId/acceptedItemIds не сбрасываются).
+     */
     fun revert(proposalId: String) {
         clearError()
         scope.launch {
@@ -212,7 +220,8 @@ class ProposalViewModel(
                     val listId = proposal.acceptedListId
                     val list = if (listId != null) listRepository.getList(listId) else null
                     if (list != null && list.recordingId != proposal.recordingId) {
-                        throw IllegalStateException("acceptedListId belongs to another recording")
+                        setError(UiError.SAVE_FAILED)
+                        return@launch
                     }
                     proposal.acceptedItemIds.forEach { listRepository.deleteItem(it) }
                     if (
@@ -263,11 +272,11 @@ class ProposalViewModel(
      * Если deleteItem своего пункта снова не удалил его (пункт уцелел), копия текста не добавляется:
      * присутствие своих пунктов проверяется по списку (recordingId/текст), дубля-сироты с recordingId
      * не возникает.
-     * Если getList(acceptedListId) вернул список с другим recordingId, он проверяется
-     * ДО удаления каких-либо acceptedItemIds (и в revert, и в compensate): в этом случае
-     * ни один пункт не удаляется, чужой список не изменяется и не удаляется, новый список не
-     * создаётся — compensate бросает исключение, revert завершается SAVE_FAILED, Proposal
-     * остаётся ACCEPTED.
+     * Защитная проверка несовпадения recordingId у acceptedListId стоит первой — ДО удаления
+     * каких-либо acceptedItemIds (и выполняется в несовпадающем виде и в compensate, где
+     * достижима при сбое посреди revert): в этом случае ни один пункт не удаляется, чужой список
+     * не изменяется и не удаляется, новый список не создаётся — compensate бросает исключение,
+     * revert завершается SAVE_FAILED, Proposal остаётся ACCEPTED.
      * Если deleteList в revert упал, список не удалён, а свои пункты уже удалены — compensate
      * переиспользует существующий список как целевой и восстанавливает свои пункты с позиций 0.. по
      * порядку proposal.items, обновляет Proposal (acceptedListId/acceptedItemIds); новый список не

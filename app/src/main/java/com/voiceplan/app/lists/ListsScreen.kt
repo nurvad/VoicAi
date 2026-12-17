@@ -114,7 +114,9 @@ fun ListsScreen(viewModel: ListViewModel) {
                     when (state.tab) {
                         ListViewModel.Tab.GROCERIES -> GroceriesTab(
                             groups = state.groceryGroups,
-                            onToggle = viewModel::toggleItem
+                            collapsedItemIds = state.collapsedItemIds,
+                            onToggle = viewModel::toggleItem,
+                            onToggleCollapse = viewModel::toggleCollapse
                         )
                         ListViewModel.Tab.TASKS -> TasksTab(
                             lists = state.taskLists,
@@ -147,7 +149,9 @@ fun ListsScreen(viewModel: ListViewModel) {
 @Composable
 private fun GroceriesTab(
     groups: List<ListViewModel.GroceryGroup>,
-    onToggle: (String) -> Unit
+    collapsedItemIds: Set<String>,
+    onToggle: (String) -> Unit,
+    onToggleCollapse: (String) -> Unit
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(groups, key = { it.key }) { group ->
@@ -158,7 +162,11 @@ private fun GroceriesTab(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = group.title,
+                        text = if (group.title.isBlank()) {
+                            stringResource(R.string.lists_unnamed)
+                        } else {
+                            group.title
+                        },
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
@@ -178,7 +186,9 @@ private fun GroceriesTab(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    group.items.forEach { item ->
+                    group.items.filter { it.parentId == null }.forEach { item ->
+                        val children = group.items.filter { it.parentId == item.id }
+                        val collapsed = item.id in collapsedItemIds
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = item.state == ListItemState.DONE,
@@ -186,8 +196,36 @@ private fun GroceriesTab(
                             )
                             Text(
                                 text = item.text,
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyLarge
                             )
+                            if (children.isNotEmpty()) {
+                                TextButton(onClick = { onToggleCollapse(item.id) }) {
+                                    Text(
+                                        stringResource(
+                                            if (collapsed) R.string.lists_expand
+                                            else R.string.lists_collapse
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        if (!collapsed) {
+                            children.forEach { child ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 24.dp)
+                                ) {
+                                    Checkbox(
+                                        checked = child.state == ListItemState.DONE,
+                                        onCheckedChange = { onToggle(child.id) }
+                                    )
+                                    Text(
+                                        text = child.text,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -241,7 +279,11 @@ private fun TaskListCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = list.name,
+                text = if (list.name.isBlank()) {
+                    stringResource(R.string.lists_unnamed)
+                } else {
+                    list.name
+                },
                 style = MaterialTheme.typography.titleMedium
             )
             topLevel.forEach { item ->

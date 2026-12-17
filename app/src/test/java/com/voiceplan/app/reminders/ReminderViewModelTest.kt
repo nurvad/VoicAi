@@ -147,35 +147,39 @@ class ReminderViewModelTest {
 
     @Test
     fun `ошибка действия даёт ACTION_FAILED`() = runTest {
-        val repository = FlakyReminderRepository()
-        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        val repository = InMemoryReminderRepository()
+        val scheduler = ThrowingAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
         advanceUntilIdle()
         viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
         advanceUntilIdle()
         val id = viewModel.state.value.reminders.single().id
 
-        repository.failUpdate = true
+        scheduler.throwOnCancel = true
         viewModel.complete(id)
         advanceUntilIdle()
 
         assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertEquals(ReminderState.SET, viewModel.state.value.reminders.single().state)
+        assertEquals(ReminderState.SET, repository.getById(id)?.state)
     }
 
     @Test
     fun `ACTION_FAILED сбрасывается при новом действии`() = runTest {
-        val repository = FlakyReminderRepository()
-        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        val repository = InMemoryReminderRepository()
+        val scheduler = ThrowingAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
         advanceUntilIdle()
         viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
         advanceUntilIdle()
         val id = viewModel.state.value.reminders.single().id
 
-        repository.failUpdate = true
+        scheduler.throwOnCancel = true
         viewModel.complete(id)
         advanceUntilIdle()
         assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
 
-        repository.failUpdate = false
+        scheduler.throwOnCancel = false
         viewModel.cancel(id)
         assertNull(viewModel.state.value.error)
         advanceUntilIdle()
@@ -294,7 +298,31 @@ class ReminderViewModelTest {
         assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
         assertEquals(ReminderState.SET, viewModel.state.value.reminders.single().state)
         assertEquals(ReminderState.SET, repository.getById(created.id)?.state)
+        // updatedAt не изменился — персист не тронут.
+        assertEquals(created.updatedAt, repository.getById(created.id)?.updatedAt)
         assertTrue(created.id in scheduler.scheduled)
+    }
+
+    @Test
+    fun `сбой update после успешного cancel восстанавливает будильник и даёт SAVE_FAILED`() = runTest {
+        val repository = FlakyReminderRepository()
+        val scheduler = InMemoryAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
+        advanceUntilIdle()
+        viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        val created = viewModel.state.value.reminders.single()
+        assertTrue(created.id in scheduler.scheduledIds)
+
+        repository.failUpdate = true
+        viewModel.complete(created.id)
+        advanceUntilIdle()
+
+        assertEquals(ReminderViewModel.UiError.SAVE_FAILED, viewModel.state.value.error)
+        assertEquals(ReminderState.SET, repository.getById(created.id)?.state)
+        assertEquals(ReminderState.SET, viewModel.state.value.reminders.single().state)
+        // Компенсация: будильник возвращён на место, рассогласования БД/планировщика нет.
+        assertTrue(created.id in scheduler.scheduledIds)
     }
 
     @Test

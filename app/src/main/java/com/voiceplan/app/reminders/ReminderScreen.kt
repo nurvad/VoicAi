@@ -53,8 +53,9 @@ import java.util.TimeZone
 fun ReminderScreen(viewModel: ReminderViewModel) {
     val state by viewModel.state.collectAsState()
     val zone: ZoneId = remember { TimeZone.getDefault().toZoneId() }
-    val defaultDue = remember { LocalDateTime.now().plusHours(1) }
+    val defaultDue = remember { LocalDateTime.now(zone).plusHours(1) }
     val defaultDateMillis = remember {
+        // DatePickerState оперирует UTC-миллисами начала суток: дату переводим через UTC.
         defaultDue.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     }
 
