@@ -1,11 +1,14 @@
 package com.voiceplan.app.data
 
+import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
 import com.voiceplan.app.domain.ListKind
 import com.voiceplan.app.domain.ListSource
+import com.voiceplan.app.domain.VoicePlanList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Test
 
 class ListRepositoryTest {
@@ -129,5 +132,41 @@ class ListRepositoryTest {
         assertEquals(0, parent.position)
         assertEquals(1, child.position)
         assertEquals(2, next.position)
+    }
+
+    @Test
+    fun `updateItemPosition меняет позицию пункта`() = runTest {
+        val repository = InMemoryListRepository()
+        val list = repository.addList("Продукты", ListKind.GROCERIES)
+        val first = repository.addItem(list.id, "Молоко")!!
+        val second = repository.addItem(list.id, "Хлеб")!!
+        repository.updateItemPosition(second.id, 0)
+        repository.updateItemPosition(first.id, 1)
+        val items = repository.itemsOf(list.id)
+        assertEquals(listOf(second.id, first.id), items.map { it.id })
+        assertEquals(listOf(0, 1), items.map { it.position })
+    }
+
+    @Test
+    fun `updateItemPosition по умолчанию бросает UnsupportedOperationException`() = runTest {
+        val repository = object : ListRepository {
+            override suspend fun addList(name: String, kind: ListKind): VoicePlanList =
+                throw UnsupportedOperationException()
+
+            override suspend fun addItem(listId: String, text: String): ListItem? = null
+
+            override suspend fun addSubItem(parentItemId: String, text: String): ListItem? = null
+
+            override suspend fun toggleItem(itemId: String) = Unit
+
+            override suspend fun lists(): List<VoicePlanList> = emptyList()
+
+            override suspend fun itemsOf(listId: String): List<ListItem> = emptyList()
+        }
+        try {
+            repository.updateItemPosition("i-1", 1)
+            fail("ожидалось UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+        }
     }
 }

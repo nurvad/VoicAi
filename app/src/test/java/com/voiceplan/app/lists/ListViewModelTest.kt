@@ -339,6 +339,13 @@ private class SeededListRepository(
     override suspend fun deleteList(id: String) = throw UnsupportedOperationException()
 
     override suspend fun deleteItem(id: String) = throw UnsupportedOperationException()
+
+    override suspend fun updateItemPosition(itemId: String, position: Int) {
+        val index = items.indexOfFirst { it.id == itemId }
+        if (index != -1) {
+            items[index] = items[index].copy(position = position)
+        }
+    }
 }
 
 private class FailingListRepository : ListRepository {
@@ -369,6 +376,10 @@ private class FailingListRepository : ListRepository {
     override suspend fun deleteList(id: String) = throw UnsupportedOperationException()
 
     override suspend fun deleteItem(id: String) = throw UnsupportedOperationException()
+
+    override suspend fun updateItemPosition(itemId: String, position: Int) {
+        throw UnsupportedOperationException()
+    }
 }
 
 private class FlakyListRepository(
@@ -420,5 +431,10 @@ private class FlakyListRepository(
     override suspend fun deleteItem(id: String) {
         if (failActions) throw IllegalStateException("action down")
         delegate.deleteItem(id)
+    }
+
+    override suspend fun updateItemPosition(itemId: String, position: Int) {
+        if (failActions) throw IllegalStateException("action down")
+        delegate.updateItemPosition(itemId, position)
     }
 }

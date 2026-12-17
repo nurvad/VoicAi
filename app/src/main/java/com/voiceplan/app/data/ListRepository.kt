@@ -30,6 +30,9 @@ interface ListRepository {
     suspend fun deleteList(id: String): Unit = throw UnsupportedOperationException()
 
     suspend fun deleteItem(id: String): Unit = throw UnsupportedOperationException()
+
+    suspend fun updateItemPosition(itemId: String, position: Int): Unit =
+        throw UnsupportedOperationException()
 }
 
 class InMemoryListRepository : ListRepository {
@@ -144,6 +147,13 @@ class InMemoryListRepository : ListRepository {
 
     override suspend fun deleteItem(id: String) {
         items.removeAll { it.id == id }
+    }
+
+    override suspend fun updateItemPosition(itemId: String, position: Int) {
+        val index = items.indexOfFirst { it.id == itemId }
+        if (index != -1) {
+            items[index] = items[index].copy(position = position)
+        }
     }
 
     private fun nextPosition(listId: String): Int =

@@ -249,19 +249,30 @@ class ProposalViewModel(
     /**
      * Компенсирует сбой revert: удаляет только пункты, отмеченные в acceptedItemIds, затем
      * восстанавливает список и пункты предложения и возвращает Proposal в ACCEPTED.
-     * Чужие (MANUAL/инородные) пункты в acceptedListId сохраняются: если в списке после удаления
-     * своих пунктов остались чужие — список не удаляется и не пересоздаётся, а переиспользуется
-     * (свои пункты добавляются обратно в этот же список, acceptedListId остаётся его id).
-     * Восстановленные пункты при переиспользовании получают позиции max(текущая позиция)+1, +2, …
-     * по порядку proposal.items; список удаляется и создаётся заново только если он после удаления
-     * своих пунктов пуст или отсутствует — тогда позиции с 0.
+     * Чужие (MANUAL/инородные) пункты в acceptedListId сохраняются: если список существует и
+     * принадлежит той же записи (recordingId), он не удаляется и переиспользуется
+     * (acceptedListId остаётся его id). Новый список создаётся только если прежний уже удалён
+     * или отсутствует.
+     * Свои пункты (уцелевшие + восстановленные) идут строго в порядке proposal.items
+     * (для TASK — listOf(proposal.name)): уцелевшие переставляются через updateItemPosition,
+     * восстановленные добавляются с позициями basePosition+index; acceptedItemIds — в том же
+     * порядке. basePosition = max(позиция чужих пунктов)+1 при переиспользовании списка с чужими
+     * пунктами (0, если чужих нет), с 0 — для пустого/пересозданного списка. Коллизий с позициями
+     * чужих пунктов нет.
      * Если deleteItem своего пункта снова не удалил его (пункт уцелел), копия текста не добавляется:
      * присутствие своих пунктов проверяется по списку (recordingId/текст), дубля-сироты с recordingId
      * не возникает.
-     * При сбое getList/itemsOf/deleteList новый список не создаётся — ошибка пробрасывается наружу,
-     * revert завершается SAVE_FAILED, Proposal остаётся ACCEPTED (состояние максимально консистентно).
-     * Ограничение: восстановленные пункты получают новые id и состояние OPEN (DONE-отметки теряются) —
-     * осознанное ограничение до появления транзакционного API.
+     * Если getList(acceptedListId) вернул список с другим recordingId, список не изменяется и не
+     * удаляется, новый список не создаётся — compensate бросает исключение, revert завершается
+     * SAVE_FAILED, Proposal остаётся ACCEPTED.
+     * Если deleteList в revert упал, список не удалён, а свои пункты уже удалены — compensate
+     * переиспользует существующий список как целевой и восстанавливает свои пункты с позиций 0.. по
+     * порядку proposal.items, обновляет Proposal (acceptedListId/acceptedItemIds); новый список не
+     * создаётся. Если восстановить не удалось — revert завершается SAVE_FAILED, Proposal ACCEPTED.
+     * При сбое getList/itemsOf откат не доводится до конца: исключение пробрасывается наружу,
+     * revert завершается SAVE_FAILED, Proposal остаётся ACCEPTED, acceptedItemIds могут ссылаться
+     * на удалённые пункты — осознанное ограничение до появления транзакционного API.
+     * Ограничение: восстановленные пункты получают новые id и состояние OPEN (DONE-отметки теряются).
      */
     private suspend fun compensate(proposal: Proposal) {
         proposal.acceptedItemIds.forEach { id ->
@@ -272,55 +283,50 @@ class ProposalViewModel(
             } catch (_: Exception) {
             }
         }
+        val texts = when (proposal.type) {
+            ProposalType.LIST -> proposal.items
+            ProposalType.TASK -> listOf(proposal.name)
+        }
         var targetList: VoicePlanList? = null
         var basePosition = 0
         var survivingOwn: List<ListItem> = emptyList()
         val existingListId = proposal.acceptedListId
         if (existingListId != null) {
             val existing = listRepository.getList(existingListId)
-            if (existing != null && existing.recordingId == proposal.recordingId) {
-                val remaining = listRepository.itemsOf(existingListId)
-                if (remaining.isNotEmpty()) {
-                    // Остались чужие/уцелевшие пункты — переиспользуем существующий список.
-                    targetList = existing
-                    basePosition = (remaining.maxOfOrNull { it.position } ?: -1) + 1
-                    survivingOwn = remaining.filter { it.recordingId == proposal.recordingId }
-                } else {
-                    // Список остался пустым — удаляем и пересоздаём ниже.
-                    listRepository.deleteList(existingListId)
+            if (existing != null) {
+                if (existing.recordingId != proposal.recordingId) {
+                    throw IllegalStateException("acceptedListId belongs to another recording")
                 }
+                val remaining = listRepository.itemsOf(existingListId)
+                val foreign = remaining.filter { it.recordingId != proposal.recordingId }
+                survivingOwn = remaining.filter { it.recordingId == proposal.recordingId }
+                targetList = existing
+                basePosition = (foreign.maxOfOrNull { it.position } ?: -1) + 1
             }
         }
-        // При сбое getList/itemsOf/deleteList выше исключение пробрасывается — новый список не создаётся.
         val target = targetList ?: listRepository.addRecordingList(
             proposal.name,
             proposal.listKind,
             proposal.recordingId
         )
-        val texts = when (proposal.type) {
-            ProposalType.LIST -> proposal.items
-            ProposalType.TASK -> listOf(proposal.name)
-        }
-        // Пропускаем тексты, которые уже остались в списке как свои (recordingId совпадает) — без дублей.
         val unmatchedSurviving = survivingOwn.toMutableList()
-        val textsToAdd = texts.filter { text ->
+        val itemIds = mutableListOf<String>()
+        texts.forEachIndexed { index, text ->
+            val position = basePosition + index
             val matchIndex = unmatchedSurviving.indexOfFirst { it.text == text.trim() }
             if (matchIndex >= 0) {
-                unmatchedSurviving.removeAt(matchIndex)
-                false
+                val survivor = unmatchedSurviving.removeAt(matchIndex)
+                listRepository.updateItemPosition(survivor.id, position)
+                itemIds.add(survivor.id)
             } else {
-                true
+                val item = listRepository.addRecordingItem(
+                    target.id,
+                    text,
+                    proposal.recordingId,
+                    position
+                ) ?: throw IllegalStateException("item not created")
+                itemIds.add(item.id)
             }
-        }
-        val itemIds = survivingOwn.map { it.id }.toMutableList()
-        textsToAdd.forEachIndexed { index, text ->
-            val item = listRepository.addRecordingItem(
-                target.id,
-                text,
-                proposal.recordingId,
-                basePosition + index
-            ) ?: throw IllegalStateException("item not created")
-            itemIds.add(item.id)
         }
         proposalRepository.update(
             proposal.copy(

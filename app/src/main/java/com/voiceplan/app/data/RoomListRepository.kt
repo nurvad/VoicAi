@@ -128,4 +128,10 @@ class RoomListRepository(
             dao.deleteItem(id)
         }
     }
+
+    override suspend fun updateItemPosition(itemId: String, position: Int) {
+        withContext(ioDispatcher) {
+            dao.updateItemPosition(itemId, position)
+        }
+    }
 }

@@ -36,4 +36,7 @@ interface ListDao {
 
     @Query("DELETE FROM list_items WHERE id = :id")
     fun deleteItem(id: String)
+
+    @Query("UPDATE list_items SET position = :position WHERE id = :id")
+    fun updateItemPosition(id: String, position: Int)
 }
