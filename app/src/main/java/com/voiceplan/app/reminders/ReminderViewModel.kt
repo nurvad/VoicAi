@@ -222,7 +222,9 @@ class ReminderViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(error = UiError.LOAD_FAILED) }
+            _state.update {
+                if (it.error == UiError.ACTION_FAILED) it else it.copy(error = UiError.LOAD_FAILED)
+            }
         }
     }
 }

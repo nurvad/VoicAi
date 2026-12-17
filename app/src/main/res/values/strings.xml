@@ -90,6 +90,7 @@
     <string name="reminders_exact_value_exact">точный</string>
     <string name="reminders_exact_value_simplified">упрощённый</string>
     <string name="reminders_exact_settings_button">Настроить</string>
+    <string name="reminders_exact_settings_error">Не удалось открыть настройки точности будильника.</string>
     <string name="reminders_journal_summary">Журнал: поставлено %1$d · сработало %2$d · расхождений %3$d</string>
     <string name="reminders_notification_title">Напоминание</string>
     <string name="reminders_channel_routine">Напоминания</string>
