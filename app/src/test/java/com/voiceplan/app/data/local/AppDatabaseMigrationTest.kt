@@ -20,9 +20,9 @@ import org.robolectric.annotation.Config
 class AppDatabaseMigrationTest {
 
     @Test
-    fun `миграция v2 в v3 сохраняет записи и создаёт таблицы списков`() {
+    fun `миграция v2 в v4 сохраняет записи и создаёт таблицы списков и напоминаний`() {
         val context = RuntimeEnvironment.getApplication()
-        val dbName = "migration-v2-v3-test.db"
+        val dbName = "migration-v2-v4-test.db"
         context.deleteDatabase(dbName)
         val file = context.getDatabasePath(dbName)
         file.parentFile?.mkdirs()
@@ -56,6 +56,10 @@ class AppDatabaseMigrationTest {
             val indices = tableNames(schema, "PRAGMA index_list(`list_items`)")
             assertTrue("index_list_items_listId" in indices)
             assertTrue("index_list_items_parentId" in indices)
+
+            assertTrue(tableExists(schema, "reminders"))
+            val reminderIndices = tableNames(schema, "PRAGMA index_list(`reminders`)")
+            assertTrue("index_reminders_dueAt" in reminderIndices)
 
             val foreignKeys = foreignKeys(schema, "list_items")
             assertEquals(2, foreignKeys.size)

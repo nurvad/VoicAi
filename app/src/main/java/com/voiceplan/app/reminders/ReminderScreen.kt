@@ -26,6 +26,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +42,6 @@ import com.voiceplan.app.domain.Reminder
 import com.voiceplan.app.domain.ReminderMethod
 import com.voiceplan.app.domain.ReminderState
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -53,18 +53,26 @@ import java.util.TimeZone
 fun ReminderScreen(viewModel: ReminderViewModel) {
     val state by viewModel.state.collectAsState()
     val zone: ZoneId = remember { TimeZone.getDefault().toZoneId() }
-    val todayUtcMillis = remember {
-        LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val defaultDue = remember { LocalDateTime.now().plusHours(1) }
+    val defaultDateMillis = remember {
+        defaultDue.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     }
-    val defaultTime = remember { LocalTime.now().plusHours(1) }
 
     var text by rememberSaveable { mutableStateOf("") }
-    var dateMillis by rememberSaveable { mutableStateOf(todayUtcMillis) }
-    var hour by rememberSaveable { mutableStateOf(defaultTime.hour) }
-    var minute by rememberSaveable { mutableStateOf(defaultTime.minute) }
+    var dateMillis by rememberSaveable { mutableStateOf(defaultDateMillis) }
+    var hour by rememberSaveable { mutableStateOf(defaultDue.hour) }
+    var minute by rememberSaveable { mutableStateOf(defaultDue.minute) }
     var method by rememberSaveable { mutableStateOf(ReminderMethod.ROUTINE) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var lastCreatedCount by rememberSaveable { mutableStateOf(state.createdCount) }
+
+    LaunchedEffect(state.createdCount) {
+        if (state.createdCount != lastCreatedCount) {
+            text = ""
+            lastCreatedCount = state.createdCount
+        }
+    }
 
     val date = remember(dateMillis) {
         Instant.ofEpochMilli(dateMillis).atZone(ZoneOffset.UTC).toLocalDate()
@@ -135,7 +143,6 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
         Button(
             onClick = {
                 viewModel.create(text, dueAtMillis, zone.id, method)
-                text = ""
             },
             enabled = text.isNotBlank(),
             modifier = Modifier.padding(top = 8.dp)

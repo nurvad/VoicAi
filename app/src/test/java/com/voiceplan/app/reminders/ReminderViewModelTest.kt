@@ -2,6 +2,7 @@ package com.voiceplan.app.reminders
 
 import com.voiceplan.app.data.InMemoryReminderRepository
 import com.voiceplan.app.data.ReminderRepository
+import com.voiceplan.app.domain.AlarmScheduler
 import com.voiceplan.app.domain.InMemoryAlarmScheduler
 import com.voiceplan.app.domain.Reminder
 import com.voiceplan.app.domain.ReminderMethod
@@ -182,6 +183,142 @@ class ReminderViewModelTest {
         assertEquals(ReminderState.CANCELLED, viewModel.state.value.reminders.single().state)
     }
 
+    @Test
+    fun `счётчик созданий растёт при успехе и не растёт при ошибке сохранения`() = runTest {
+        val ok = ReminderViewModel(InMemoryReminderRepository(), this, InMemoryAlarmScheduler())
+        advanceUntilIdle()
+        assertEquals(0, ok.state.value.createdCount)
+
+        ok.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        assertEquals(1, ok.state.value.createdCount)
+
+        val failing = ReminderViewModel(
+            FlakyReminderRepository(failAdd = true),
+            this,
+            InMemoryAlarmScheduler()
+        )
+        advanceUntilIdle()
+        failing.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        assertEquals(ReminderViewModel.UiError.SAVE_FAILED, failing.state.value.error)
+        assertEquals(0, failing.state.value.createdCount)
+    }
+
+    @Test
+    fun `PAST_DUE сбрасывается новой операцией`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        advanceUntilIdle()
+        viewModel.create(
+            "Позвонить",
+            System.currentTimeMillis() - 1_000L,
+            "UTC",
+            ReminderMethod.ROUTINE
+        )
+        advanceUntilIdle()
+        assertEquals(
+            ReminderViewModel.ValidationError.PAST_DUE,
+            viewModel.state.value.validationError
+        )
+
+        viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        assertNull(viewModel.state.value.validationError)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.validationError)
+        assertEquals(1, viewModel.state.value.createdCount)
+    }
+
+    @Test
+    fun `complete для отсутствующей записи даёт ACTION_FAILED`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        advanceUntilIdle()
+
+        viewModel.complete("нет-записи")
+        advanceUntilIdle()
+
+        assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `недопустимый переход даёт ACTION_FAILED`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        advanceUntilIdle()
+        viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        val id = viewModel.state.value.reminders.single().id
+
+        viewModel.complete(id)
+        advanceUntilIdle()
+        assertEquals(ReminderState.DONE, viewModel.state.value.reminders.single().state)
+        assertNull(viewModel.state.value.error)
+
+        viewModel.complete(id)
+        advanceUntilIdle()
+        assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `исключение планировщика при создании даёт SAVE_FAILED без полусохранённого состояния`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val scheduler = ThrowingAlarmScheduler()
+        scheduler.throwOnSchedule = true
+        val viewModel = ReminderViewModel(repository, this, scheduler)
+        advanceUntilIdle()
+
+        viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+
+        assertEquals(ReminderViewModel.UiError.SAVE_FAILED, viewModel.state.value.error)
+        assertTrue(viewModel.state.value.reminders.isEmpty())
+        assertEquals(0, viewModel.state.value.createdCount)
+        assertTrue(repository.all().isEmpty())
+    }
+
+    @Test
+    fun `исключение планировщика при действии даёт ACTION_FAILED без полусохранённого состояния`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val scheduler = ThrowingAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
+        advanceUntilIdle()
+        viewModel.create("Позвонить", future, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        val created = viewModel.state.value.reminders.single()
+
+        scheduler.throwOnCancel = true
+        viewModel.complete(created.id)
+        advanceUntilIdle()
+
+        assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertEquals(ReminderState.SET, viewModel.state.value.reminders.single().state)
+        assertEquals(ReminderState.SET, repository.getById(created.id)?.state)
+        assertTrue(created.id in scheduler.scheduled)
+    }
+
+    @Test
+    fun `проверка прошлого использует инжектированные часы`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val scheduler = InMemoryAlarmScheduler()
+        val fixedNow = 2_000_000_000_000L
+        val viewModel = ReminderViewModel(repository, this, scheduler, now = { fixedNow })
+        advanceUntilIdle()
+
+        viewModel.create("Позвонить", fixedNow + 60_000L, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.reminders.size)
+        assertNull(viewModel.state.value.validationError)
+
+        viewModel.create("Позвонить", fixedNow, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        assertEquals(
+            ReminderViewModel.ValidationError.PAST_DUE,
+            viewModel.state.value.validationError
+        )
+        assertEquals(1, viewModel.state.value.reminders.size)
+    }
+
     private fun reminder(id: String, dueAt: Long): Reminder = Reminder(
         id = id,
         recordingId = null,
@@ -243,4 +380,25 @@ private class FlakyReminderRepository(
     override suspend fun all(): List<Reminder> = delegate.all()
 
     override suspend fun getById(id: String): Reminder? = delegate.getById(id)
+}
+
+private class ThrowingAlarmScheduler : AlarmScheduler {
+    var throwOnSchedule = false
+    var throwOnCancel = false
+    val scheduled = mutableSetOf<String>()
+
+    override fun schedule(reminder: Reminder) {
+        if (throwOnSchedule) throw IllegalStateException("schedule down")
+        scheduled.add(reminder.id)
+    }
+
+    override fun cancel(id: String) {
+        if (throwOnCancel) throw IllegalStateException("cancel down")
+        scheduled.remove(id)
+    }
+
+    override fun reschedule(reminder: Reminder) {
+        if (throwOnSchedule) throw IllegalStateException("reschedule down")
+        scheduled.add(reminder.id)
+    }
 }
