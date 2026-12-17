@@ -4,9 +4,11 @@ package com.voiceplan.app.reminders
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +74,7 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var canScheduleExact by remember { mutableStateOf(context.canScheduleExactAlarms()) }
     var waitingSettings by remember { mutableStateOf(false) }
+    var settingsError by remember { mutableStateOf(false) }
     val zone: ZoneId = remember { TimeZone.getDefault().toZoneId() }
     val defaultDue = remember { LocalDateTime.now(zone).plusHours(1) }
     val defaultDateMillis = remember {
@@ -219,12 +222,30 @@ fun ReminderScreen(viewModel: ReminderViewModel) {
                 OutlinedButton(
                     onClick = {
                         waitingSettings = true
-                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                        settingsError = false
+                        try {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        } catch (e: ActivityNotFoundException) {
+                            waitingSettings = false
+                            settingsError = true
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.reminders_exact_settings_button))
                 }
             }
+        }
+        if (settingsError) {
+            Text(
+                text = stringResource(R.string.reminders_exact_settings_error),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
         if (state.validationError == ReminderViewModel.ValidationError.PAST_DUE) {
             Text(

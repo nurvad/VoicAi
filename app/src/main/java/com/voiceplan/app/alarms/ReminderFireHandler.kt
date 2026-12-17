@@ -24,7 +24,7 @@ class ReminderFireHandler(
         val firedAt = now()
         val updated = reminder.copy(
             state = nextState,
-            journal = ReminderJournal.onFired(reminder.dueAtMillisZoned, firedAt),
+            journal = reminder.journal + ReminderJournal.onFired(reminder.dueAtMillisZoned, firedAt),
             updatedAt = firedAt
         )
         try {

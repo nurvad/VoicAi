@@ -42,6 +42,19 @@ class ReminderResumerTest {
         assertTrue(scheduler.scheduledIds.isEmpty())
     }
 
+    @Test
+    fun `resume продолжает перестановку остальных при ошибке schedule одного напоминания`() = kotlinx.coroutines.test.runTest {
+        val repo = RecordingResumerTestRepository()
+        repo.items.add(reminder("bad", 1_900_000_000_000L, ReminderState.SET))
+        repo.items.add(reminder("good", 1_900_000_000_001L, ReminderState.SET))
+        val scheduler = FailingFirstScheduler(failId = "bad")
+
+        val count = ReminderResumer(repo, scheduler).resume()
+
+        assertEquals(2, count)
+        assertEquals(setOf("good"), scheduler.scheduledIds)
+    }
+
     private fun reminder(id: String, dueAt: Long, state: ReminderState): Reminder = Reminder(
         id = id,
         recordingId = null,
@@ -84,6 +97,24 @@ private class RecordingScheduler : AlarmScheduler {
     val scheduledIds: Set<String> get() = scheduled
 
     override fun schedule(reminder: Reminder) {
+        scheduled.add(reminder.id)
+    }
+
+    override fun cancel(id: String) {
+        scheduled.remove(id)
+    }
+
+    override fun reschedule(reminder: Reminder) {
+        scheduled.add(reminder.id)
+    }
+}
+
+private class FailingFirstScheduler(private val failId: String) : AlarmScheduler {
+    private val scheduled = mutableSetOf<String>()
+    val scheduledIds: Set<String> get() = scheduled
+
+    override fun schedule(reminder: Reminder) {
+        if (reminder.id == failId) throw IllegalStateException("schedule down")
         scheduled.add(reminder.id)
     }
 

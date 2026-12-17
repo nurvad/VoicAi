@@ -347,6 +347,47 @@ class ReminderViewModelTest {
         assertEquals(1, viewModel.state.value.reminders.size)
     }
 
+    @Test
+    fun `resume переставляет SET напоминания без ошибки`() = runTest {
+        val repository = SeededReminderRepository(listOf(reminder("r1", future)))
+        val scheduler = InMemoryAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
+        advanceUntilIdle()
+
+        viewModel.resume()
+        advanceUntilIdle()
+
+        assertTrue("r1" in scheduler.scheduledIds)
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `resume при ошибке чтения даёт ACTION_FAILED`() = runTest {
+        val repository = FailingReminderRepository()
+        val scheduler = InMemoryAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
+        advanceUntilIdle()
+        assertEquals(ReminderViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+
+        viewModel.resume()
+        advanceUntilIdle()
+        assertEquals(ReminderViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `resume после ошибки восстанавливает список при успешном чтении`() = runTest {
+        val repository = FailingReminderRepository()
+        val scheduler = InMemoryAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler)
+        advanceUntilIdle()
+        assertEquals(ReminderViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+        repository.fail = false
+
+        viewModel.retry()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.error)
+    }
+
     private fun reminder(id: String, dueAt: Long): Reminder = Reminder(
         id = id,
         recordingId = null,

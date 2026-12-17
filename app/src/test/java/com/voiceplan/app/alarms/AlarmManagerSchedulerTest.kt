@@ -100,6 +100,49 @@ class AlarmManagerSchedulerTest {
         assertEquals(1_900_000_000_000L, alarms.single().triggerAtTime)
     }
 
+    @Test
+    fun `operation нацелен на AlarmReceiver с action и reminderId`() {
+        val scheduler = AlarmManagerScheduler(context())
+        val reminder = reminder("r6", 1_800_000_000_000L, ReminderMethod.CRITICAL)
+
+        scheduler.schedule(reminder)
+
+        val operation = scheduled().single().operation
+        assertNotNull(operation)
+        val saved = shadowOf(operation).savedIntent
+        assertEquals(AlarmReceiver::class.java.name, saved.component?.className)
+        assertEquals(AlarmConstants.ACTION_FIRE, saved.action)
+        assertEquals(
+            "r6",
+            saved.getStringExtra(AlarmConstants.EXTRA_REMINDER_ID)
+        )
+    }
+
+    @Test
+    fun `showIntent нацелен на MainActivity`() {
+        val scheduler = AlarmManagerScheduler(context())
+        val reminder = reminder("r7", 1_800_000_000_000L, ReminderMethod.CRITICAL)
+
+        scheduler.schedule(reminder)
+
+        val showIntent = scheduled().single().showIntent
+        assertNotNull(showIntent)
+        val saved = shadowOf(showIntent).savedIntent
+        assertEquals(com.voiceplan.app.MainActivity::class.java.name, saved.component?.className)
+    }
+
+    @Test
+    fun `cancel для CRITICAL снимает тот же будильник`() {
+        val scheduler = AlarmManagerScheduler(context())
+        val reminder = reminder("r8", 1_800_000_000_000L, ReminderMethod.CRITICAL)
+
+        scheduler.schedule(reminder)
+        assertEquals(1, scheduled().size)
+
+        scheduler.cancel(reminder.id)
+        assertEquals(0, scheduled().size)
+    }
+
     private fun scheduled() = shadowOf(
         context().getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
     ).scheduledAlarms

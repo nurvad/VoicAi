@@ -15,7 +15,7 @@ class ReminderResumer(
 ) {
     suspend fun resume(): Int {
         val toSchedule = repository.all().filter { it.state == ReminderState.SET }
-        toSchedule.forEach { scheduler.schedule(it) }
+        toSchedule.forEach { runCatching { scheduler.schedule(it) } }
         return toSchedule.size
     }
 }
