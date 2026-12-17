@@ -628,6 +628,152 @@ class ProposalViewModelTest {
         assertEquals(3, proposals.byRecording("r-1").size)
         assertEquals(3, vm.state.value.proposals.size)
     }
+
+    @Test
+    fun `compensate при переиспользовании списка с чужим пунктом ставит позиции max+1 по порядку`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        val manual = lists.addItem(listId, "Ручной пункт")!!
+        proposals.failUpdate = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        // Список переиспользован (не пересоздан), чужой пункт уцелел.
+        assertEquals(1, lists.lists().size)
+        assertEquals(listId, lists.lists().single().id)
+        assertTrue(lists.allItems().any { it.id == manual.id })
+
+        val items = lists.itemsOf(listId)
+        assertEquals(3, items.size)
+        // Позиции восстановленных = max(текущая)+1, +2 по порядку, без пересечений с чужим.
+        assertEquals(3, items.map { it.position }.toSet().size)
+        assertEquals(setOf(2), items.filter { it.id == manual.id }.map { it.position }.toSet())
+        val restored = items.filter { it.recordingId == "r-1" }
+        assertEquals(listOf("молоко", "хлеб"), restored.map { it.text })
+        assertEquals(3, restored.minOf { it.position })
+        assertEquals(4, restored.maxOf { it.position })
+
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(accepted.acceptedItemIds.toSet(), restored.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `compensate при пересоздании списка восстанавливает пункты с позиций от 0`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingUpdateProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        proposals.failUpdate = true
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        // Пустой список удалён и пересоздан — только один список, пункты с позиций 0, 1.
+        assertEquals(1, lists.lists().size)
+        val newListId = lists.lists().single().id
+        val restored = lists.itemsOf(newListId)
+        assertEquals(listOf("молоко", "хлеб"), restored.map { it.text })
+        assertEquals(listOf(0, 1), restored.map { it.position })
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(newListId, accepted.acceptedListId)
+        assertEquals(accepted.acceptedItemIds.toSet(), restored.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `повторный сбой deleteItem в compensate не создаёт дубль-сироту с recordingId`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        val listId = lists.lists().single().id
+        val first = lists.itemsOf(listId).first { it.text == "молоко" }
+        lists.failDeleteItemIds.add(first.id)
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposals.getById("p-1")!!.status)
+        // Уцелевший пункт не дублируется: в списке ровно один «молоко» и один восстановленный «хлеб».
+        assertEquals(1, lists.lists().size)
+        assertEquals(listId, lists.lists().single().id)
+        assertEquals(2, lists.itemsOf(listId).size)
+        assertEquals(1, lists.itemsOf(listId).count { it.text == "молоко" })
+        assertEquals(1, lists.itemsOf(listId).count { it.text == "хлеб" })
+        val own = lists.itemsOf(listId).filter { it.recordingId == "r-1" }
+        assertEquals(2, own.size)
+        val accepted = proposals.getById("p-1")!!
+        assertEquals(accepted.acceptedItemIds.toSet(), own.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `сбой itemsOf или deleteList в compensate не создаёт новый список`() = runTest {
+        // Сбой itemsOf в compensate: список не пересоздаётся, Proposal остаётся ACCEPTED.
+        val inboxA = InMemoryInboxRepository()
+        inboxA.add(recording("r-a", "Купить молоко, хлеб"))
+        val proposalsA = InMemoryProposalRepository()
+        proposalsA.add(proposal("p-a", "r-a", items = listOf("молоко", "хлеб")))
+        val listsA = FakeListRepository()
+        val vmA = ProposalViewModel(proposalsA, listsA, inboxA, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+        vmA.accept("p-a")
+        advanceUntilIdle()
+        val oldListA = listsA.lists().single().id
+        listsA.failItemsOf = true
+        vmA.revert("p-a")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vmA.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposalsA.getById("p-a")!!.status)
+        assertEquals(1, listsA.lists().size)
+        assertEquals(oldListA, listsA.lists().single().id)
+
+        // Сбой deleteList в compensate: список не пересоздаётся, Proposal остаётся ACCEPTED.
+        val inboxB = InMemoryInboxRepository()
+        inboxB.add(recording("r-b", "Купить молоко, хлеб"))
+        val proposalsB = InMemoryProposalRepository()
+        proposalsB.add(proposal("p-b", "r-b", items = listOf("молоко", "хлеб")))
+        val listsB = FakeListRepository()
+        val vmB = ProposalViewModel(proposalsB, listsB, inboxB, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+        vmB.accept("p-b")
+        advanceUntilIdle()
+        val oldListB = listsB.lists().single().id
+        listsB.failDeleteListAlways = true
+        vmB.revert("p-b")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vmB.state.value.error)
+        assertEquals(ProposalStatus.ACCEPTED, proposalsB.getById("p-b")!!.status)
+        assertEquals(1, listsB.lists().size)
+        assertEquals(oldListB, listsB.lists().single().id)
+    }
 }
 
 private class TwoProposalsGenerator : ProposalGenerator {
@@ -679,6 +825,9 @@ private class FakeListRepository : ListRepository {
     var failOnDeleteList: Boolean = false
     var cancelOnAddItemPosition: Int = -1
     var cancelOnDeleteItemIndex: Int = -1
+    var failDeleteItemIds: MutableSet<String> = mutableSetOf()
+    var failItemsOf: Boolean = false
+    var failDeleteListAlways: Boolean = false
     private var deleteItemCallIndex: Int = 0
 
     override suspend fun addList(name: String, kind: ListKind): VoicePlanList {
@@ -716,8 +865,10 @@ private class FakeListRepository : ListRepository {
     override suspend fun lists(): List<VoicePlanList> =
         listsStorage.sortedWith(compareBy({ it.name }, { it.id }))
 
-    override suspend fun itemsOf(listId: String): List<ListItem> =
-        itemsStorage.filter { it.listId == listId }.sortedWith(compareBy({ it.position }, { it.id }))
+    override suspend fun itemsOf(listId: String): List<ListItem> {
+        if (failItemsOf) throw IllegalStateException("itemsOf failed")
+        return itemsStorage.filter { it.listId == listId }.sortedWith(compareBy({ it.position }, { it.id }))
+    }
 
     override suspend fun addRecordingList(
         name: String,
@@ -775,6 +926,9 @@ private class FakeListRepository : ListRepository {
             failOnDeleteList = false
             throw IllegalStateException("deleteList failed")
         }
+        if (failDeleteListAlways) {
+            throw IllegalStateException("deleteList failed")
+        }
         listsStorage.removeAll { it.id == id }
         itemsStorage.removeAll { it.listId == id }
     }
@@ -789,6 +943,9 @@ private class FakeListRepository : ListRepository {
         yield()
         if (id == failOnDeleteItemId) {
             failOnDeleteItemId = null
+            throw IllegalStateException("deleteItem failed")
+        }
+        if (id in failDeleteItemIds) {
             throw IllegalStateException("deleteItem failed")
         }
         itemsStorage.removeAll { it.id == id }
