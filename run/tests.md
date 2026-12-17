@@ -212,3 +212,14 @@
 
 ### Ограничения
 - Функциональность на устройстве/эмуляторе не проверялась; вывод по CI и юнит-тестам.
+
+## Проход #26 (17.12.2026) — задача #20, CI и APK (vp-tester)
+
+**Результат: PASS.**
+- Run `50038431960` (commit 4bcffbe9) — success, https://github.com/nurvad/VoicAi/actions/runs/50038431960 ; run-коммит `935a8b4f` — `50039064922` success; шаги Build debug APK и Run unit tests — success.
+- Артефакт `test-results` (id 17108710029): **164 tests, 0 failures, 0 ignored**; ProposalViewModelTest 28, остальные без изменений (15 классов, сумма 164).
+- Артефакт `app-debug-apk` (id 17107153782): внутри `app-debug.apk` 10 119 556 байт.
+- Дерево main: путей android/... нет; AppDatabase version 5 (миграции 1_2…4_5, новых нет); AndroidManifest без `<uses-permission>`; коммит #20 изменил только ListRepository.kt, ProposalViewModel.kt, 2 тест-класса, run/log.md, run/tasks.md (gradle-файлы и strings.xml не менялись); токена/секретов нет.
+
+### Ограничения
+- Только CI-артефакты и содержимое main по REST API; локальная/функциональная проверка на устройстве не проводилась.
