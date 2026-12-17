@@ -18,4 +18,7 @@ interface ProposalDao {
 
     @Query("SELECT * FROM proposals WHERE recordingId = :recordingId ORDER BY createdAt ASC, id ASC")
     fun byRecording(recordingId: String): List<ProposalEntity>
+
+    @Query("DELETE FROM proposals WHERE id = :id")
+    fun deleteById(id: String)
 }

@@ -12,6 +12,8 @@ import com.voiceplan.app.domain.ListItemState
 import com.voiceplan.app.domain.ListKind
 import com.voiceplan.app.domain.ListSource
 import com.voiceplan.app.domain.Proposal
+import com.voiceplan.app.domain.ProposalDefaults
+import com.voiceplan.app.domain.ProposalGenerator
 import com.voiceplan.app.domain.ProposalStatus
 import com.voiceplan.app.domain.ProposalType
 import com.voiceplan.app.domain.Recording
@@ -19,9 +21,13 @@ import com.voiceplan.app.domain.RuleProposalGenerator
 import com.voiceplan.app.domain.ThoughtType
 import com.voiceplan.app.domain.VoicePlanList
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -191,6 +197,8 @@ class ProposalViewModelTest {
         assertEquals(ListSource.RECORDING, list.source)
         assertEquals("r-2", list.recordingId)
         assertEquals("Дела", list.name)
+        assertEquals(ProposalDefaults.defaultListName(ListKind.TASKS), list.name)
+        assertEquals(ProposalDefaults.TASKS_LIST_NAME, list.name)
         val items = lists.itemsOf(list.id)
         assertEquals(1, items.size)
         assertEquals("Позвонить в сервис", items.single().text)
@@ -463,6 +471,113 @@ class ProposalViewModelTest {
         assertEquals(2, lists.itemsOf(lists.lists().single().id).size)
         assertEquals(lists.lists().single().id, proposals.getById("p-1")!!.acceptedListId)
     }
+
+    @Test
+    fun `отмена корутины во время accept откатывает созданное в NonCancellable`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository().apply { cancelOnAddItemPosition = 1 }
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.error)
+        assertTrue(lists.lists().isEmpty())
+        assertTrue(lists.allItems().isEmpty())
+        assertEquals(ProposalStatus.PENDING, proposals.getById("p-1")!!.status)
+    }
+
+    @Test
+    fun `отмена корутины во время revert компенсирует удалённое в NonCancellable`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", items = listOf("молоко", "хлеб")))
+        val lists = FakeListRepository()
+        val vm = ProposalViewModel(proposals, lists, inbox, RuleProposalGenerator(), this)
+        advanceUntilIdle()
+
+        vm.accept("p-1")
+        advanceUntilIdle()
+        lists.cancelOnDeleteItemIndex = 1
+
+        vm.revert("p-1")
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.error)
+        val reverted = proposals.getById("p-1")!!
+        assertEquals(ProposalStatus.ACCEPTED, reverted.status)
+        assertEquals(1, lists.lists().size)
+        val restoredListId = lists.lists().single().id
+        assertEquals(2, lists.itemsOf(restoredListId).size)
+        assertEquals(restoredListId, reverted.acceptedListId)
+    }
+
+    @Test
+    fun `сбой add на втором предложении откатывает добавленные и повторный suggest дополняет`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = FailingSecondAddProposalRepository().apply { failOnAddId = "g-2" }
+        val vm = ProposalViewModel(proposals, FakeListRepository(), inbox, TwoProposalsGenerator(), this)
+        advanceUntilIdle()
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertTrue(proposals.byRecording("r-1").isEmpty())
+
+        vm.suggest("r-1")
+        advanceUntilIdle()
+
+        assertEquals(2, proposals.byRecording("r-1").size)
+        assertNull(vm.state.value.error)
+    }
+}
+
+private class TwoProposalsGenerator : ProposalGenerator {
+    override fun propose(recording: Recording): List<Proposal> = listOf(
+        Proposal(
+            id = "g-1",
+            recordingId = recording.id,
+            type = ProposalType.LIST,
+            name = "Продукты",
+            items = listOf("молоко", "хлеб"),
+            listKind = ListKind.GROCERIES,
+            createdAt = 1L
+        ),
+        Proposal(
+            id = "g-2",
+            recordingId = recording.id,
+            type = ProposalType.TASK,
+            name = "Купить хлеб",
+            listKind = ListKind.TASKS,
+            createdAt = 2L
+        )
+    )
+}
+
+private class FailingSecondAddProposalRepository : ProposalRepository {
+    private val delegate = InMemoryProposalRepository()
+    var failOnAddId: String? = null
+
+    override suspend fun add(proposal: Proposal) {
+        if (proposal.id == failOnAddId) {
+            failOnAddId = null
+            throw IllegalStateException("add failed")
+        }
+        delegate.add(proposal)
+    }
+    override suspend fun update(proposal: Proposal) = delegate.update(proposal)
+    override suspend fun getById(id: String): Proposal? = delegate.getById(id)
+    override suspend fun all(): List<Proposal> = delegate.all()
+    override suspend fun byRecording(recordingId: String): List<Proposal> =
+        delegate.byRecording(recordingId)
+    override suspend fun delete(id: String) = delegate.delete(id)
 }
 
 private class FakeListRepository : ListRepository {
@@ -471,6 +586,9 @@ private class FakeListRepository : ListRepository {
     var failOnItemIndex: Int = -1
     var failOnDeleteItemId: String? = null
     var failOnDeleteList: Boolean = false
+    var cancelOnAddItemPosition: Int = -1
+    var cancelOnDeleteItemIndex: Int = -1
+    private var deleteItemCallIndex: Int = 0
 
     override suspend fun addList(name: String, kind: ListKind): VoicePlanList {
         val list = VoicePlanList(
@@ -515,6 +633,7 @@ private class FakeListRepository : ListRepository {
         kind: ListKind,
         recordingId: String
     ): VoicePlanList {
+        yield()
         val list = VoicePlanList(
             id = UUID.randomUUID().toString(),
             name = name.trim(),
@@ -532,6 +651,12 @@ private class FakeListRepository : ListRepository {
         recordingId: String,
         position: Int
     ): ListItem? {
+        yield()
+        if (cancelOnAddItemPosition >= 0 && position == cancelOnAddItemPosition) {
+            cancelOnAddItemPosition = -1
+            currentCoroutineContext()[Job]?.cancel()
+            throw CancellationException("cancelled in test")
+        }
         if (listsStorage.none { it.id == listId }) return null
         if (failOnItemIndex >= 0 && position == failOnItemIndex) {
             throw IllegalStateException("item save failed")
@@ -554,6 +679,7 @@ private class FakeListRepository : ListRepository {
         listsStorage.firstOrNull { it.id == id }
 
     override suspend fun deleteList(id: String) {
+        yield()
         if (failOnDeleteList) {
             failOnDeleteList = false
             throw IllegalStateException("deleteList failed")
@@ -563,6 +689,13 @@ private class FakeListRepository : ListRepository {
     }
 
     override suspend fun deleteItem(id: String) {
+        val callIndex = deleteItemCallIndex++
+        if (callIndex == cancelOnDeleteItemIndex) {
+            cancelOnDeleteItemIndex = -1
+            currentCoroutineContext()[Job]?.cancel()
+            throw CancellationException("cancelled in test")
+        }
+        yield()
         if (id == failOnDeleteItemId) {
             failOnDeleteItemId = null
             throw IllegalStateException("deleteItem failed")

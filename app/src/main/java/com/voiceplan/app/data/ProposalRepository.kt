@@ -10,6 +10,7 @@ interface ProposalRepository {
     suspend fun getById(id: String): Proposal?
     suspend fun all(): List<Proposal>
     suspend fun byRecording(recordingId: String): List<Proposal>
+    suspend fun delete(id: String) {}
 }
 
 class InMemoryProposalRepository : ProposalRepository {
@@ -41,5 +42,11 @@ class InMemoryProposalRepository : ProposalRepository {
     override suspend fun byRecording(recordingId: String): List<Proposal> = mutex.withLock {
         items.filter { it.recordingId == recordingId }
             .sortedWith(compareBy({ it.createdAt }, { it.id }))
+    }
+
+    override suspend fun delete(id: String) {
+        mutex.withLock {
+            items.removeAll { it.id == id }
+        }
     }
 }

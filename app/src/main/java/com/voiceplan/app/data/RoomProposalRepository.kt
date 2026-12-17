@@ -35,4 +35,10 @@ class RoomProposalRepository(
     override suspend fun byRecording(recordingId: String): List<Proposal> = withContext(ioDispatcher) {
         dao.byRecording(recordingId).map { it.toDomain() }
     }
+
+    override suspend fun delete(id: String) {
+        withContext(ioDispatcher) {
+            dao.deleteById(id)
+        }
+    }
 }

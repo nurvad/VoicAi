@@ -11,12 +11,14 @@ import com.voiceplan.app.domain.ProposalStatus
 import com.voiceplan.app.domain.ProposalType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class ProposalViewModel(
     private val proposalRepository: ProposalRepository,
@@ -62,7 +64,22 @@ class ProposalViewModel(
                     val existing = proposalRepository.byRecording(recordingId)
                     if (existing.isEmpty()) {
                         val generated = generator.propose(recording)
-                        generated.forEach { proposalRepository.add(it) }
+                        val addedIds = mutableListOf<String>()
+                        try {
+                            generated.forEach { proposalRepository.add(it); addedIds.add(it.id) }
+                        } catch (e: Exception) {
+                            withContext(NonCancellable) {
+                                addedIds.forEach { id ->
+                                    try {
+                                        proposalRepository.delete(id)
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+                            throw e
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -99,7 +116,7 @@ class ProposalViewModel(
                             proposal.recordingId
                         )
                         ProposalType.TASK -> listRepository.addRecordingList(
-                            ProposalDefaults.TASKS_LIST_NAME,
+                            ProposalDefaults.defaultListName(ListKind.TASKS),
                             ListKind.TASKS,
                             proposal.recordingId
                         )
@@ -119,7 +136,7 @@ class ProposalViewModel(
                         addedItemIds.add(item.id)
                     }
                 } catch (e: Exception) {
-                    rollback(addedItemIds, listId)
+                    withContext(NonCancellable) { rollback(addedItemIds, listId) }
                     throw e
                 }
                 val accepted = proposal.copy(
@@ -130,7 +147,7 @@ class ProposalViewModel(
                 try {
                     proposalRepository.update(accepted)
                 } catch (e: Exception) {
-                    rollback(addedItemIds, listId)
+                    withContext(NonCancellable) { rollback(addedItemIds, listId) }
                     throw e
                 }
             } catch (e: CancellationException) {
@@ -198,9 +215,10 @@ class ProposalViewModel(
                         )
                     )
                 } catch (e: CancellationException) {
+                    withContext(NonCancellable) { compensate(proposal) }
                     throw e
                 } catch (e: Exception) {
-                    compensate(proposal)
+                    withContext(NonCancellable) { compensate(proposal) }
                     setError(UiError.SAVE_FAILED)
                     return@launch
                 }
@@ -214,6 +232,11 @@ class ProposalViewModel(
         }
     }
 
+    /**
+     * Компенсирует сбой revert: удаляет частично удалённые пункты и список и пересоздаёт их.
+     * Ограничение: пересозданные пункты получают новые id и состояние OPEN (DONE-отметки теряются) —
+     * осознанное ограничение до появления транзакционного API.
+     */
     private suspend fun compensate(proposal: Proposal) {
         proposal.acceptedItemIds.forEach { id ->
             try {
