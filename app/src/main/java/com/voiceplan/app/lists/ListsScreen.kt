@@ -2,15 +2,18 @@
 
 package com.voiceplan.app.lists
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,16 +34,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
-import com.voiceplan.app.domain.ListSource
+import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.VoicePlanList
+import com.voiceplan.app.inbox.formatRecordTime
+import java.util.TimeZone
 
 @Composable
-fun ListsScreen(viewModel: ListViewModel) {
+fun ListsScreen(viewModel: ListViewModel, onOpenRecording: (String) -> Unit = {}) {
     val state by viewModel.state.collectAsState()
     var showNewListDialog by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -114,13 +120,18 @@ fun ListsScreen(viewModel: ListViewModel) {
                     when (state.tab) {
                         ListViewModel.Tab.GROCERIES -> GroceriesTab(
                             groups = state.groceryGroups,
+                            lists = state.groceryLists,
+                            recordingsById = state.recordingsById,
                             collapsedItemIds = state.collapsedItemIds,
                             onToggle = viewModel::toggleItem,
-                            onToggleCollapse = viewModel::toggleCollapse
+                            onToggleCollapse = viewModel::toggleCollapse,
+                            onAddItem = viewModel::addItem,
+                            onOpenRecording = onOpenRecording
                         )
                         ListViewModel.Tab.TASKS -> TasksTab(
                             lists = state.taskLists,
                             itemsByList = state.itemsByList,
+                            recordingsById = state.recordingsById,
                             collapsedItemIds = state.collapsedItemIds,
                             onToggleItem = viewModel::toggleItem,
                             onToggleCollapse = viewModel::toggleCollapse,
@@ -149,80 +160,171 @@ fun ListsScreen(viewModel: ListViewModel) {
 @Composable
 private fun GroceriesTab(
     groups: List<ListViewModel.GroceryGroup>,
+    lists: List<VoicePlanList>,
+    recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
     onToggle: (String) -> Unit,
-    onToggleCollapse: (String) -> Unit
+    onToggleCollapse: (String) -> Unit,
+    onAddItem: (String, String) -> Unit,
+    onOpenRecording: (String) -> Unit
 ) {
+    val totalProgress = groups.fold(ListsProgress(0, 0)) { acc, group ->
+        val progress = progressFor(group.items, topLevelOnly = false)
+        ListsProgress(acc.done + progress.done, acc.total + progress.total)
+    }
     LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item(key = "total") {
+            TotalBlock(totalProgress)
+        }
         items(groups, key = { it.key }) { group ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
+            lists.firstOrNull { it.id == group.listId }?.let { list ->
+                GroceryGroupCard(
+                    group = group,
+                    list = list,
+                    recordingsById = recordingsById,
+                    collapsedItemIds = collapsedItemIds,
+                    onToggle = onToggle,
+                    onToggleCollapse = onToggleCollapse,
+                    onAddItem = { text -> onAddItem(group.listId, text) },
+                    onOpenRecording = onOpenRecording
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TotalBlock(progress: ListsProgress) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = if (group.title.isBlank()) {
-                            stringResource(R.string.lists_unnamed)
-                        } else {
-                            group.title
-                        },
-                        style = MaterialTheme.typography.titleMedium
+                Text(
+                    text = stringResource(R.string.lists_total_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(
+                        R.string.lists_progress_ratio,
+                        progress.done,
+                        progress.total
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            ProgressBar(
+                fraction = progressFraction(progress.done, progress.total),
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroceryGroupCard(
+    group: ListViewModel.GroceryGroup,
+    list: VoicePlanList,
+    recordingsById: Map<String, Recording>,
+    collapsedItemIds: Set<String>,
+    onToggle: (String) -> Unit,
+    onToggleCollapse: (String) -> Unit,
+    onAddItem: (String) -> Unit,
+    onOpenRecording: (String) -> Unit
+) {
+    var input by rememberSaveable(group.listId) { mutableStateOf("") }
+    val progress = progressFor(group.items, topLevelOnly = false)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = if (group.title.isBlank()) {
+                    stringResource(R.string.lists_unnamed)
+                } else {
+                    group.title
+                },
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = sourceText(list, recordingsById),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = stringResource(
+                    R.string.lists_group_progress,
+                    progress.open,
+                    progress.done
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            ProgressBar(
+                fraction = progressFraction(progress.done, progress.total),
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            group.items.filter { it.parentId == null }.forEach { item ->
+                val children = group.items.filter { it.parentId == item.id }
+                val collapsed = item.id in collapsedItemIds
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = item.state == ListItemState.DONE,
+                        onCheckedChange = { onToggle(item.id) }
                     )
-                    Text(
-                        text = when (group.source) {
-                            ListSource.MANUAL -> stringResource(R.string.lists_source_manual)
-                            ListSource.RECORDING -> stringResource(R.string.lists_source_recording)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.lists_group_progress,
-                            group.openCount,
-                            group.doneCount
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    group.items.filter { it.parentId == null }.forEach { item ->
-                        val children = group.items.filter { it.parentId == item.id }
-                        val collapsed = item.id in collapsedItemIds
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = item.state == ListItemState.DONE,
-                                onCheckedChange = { onToggle(item.id) }
-                            )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.text,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        fragmentLabel(item, list, recordingsById)?.let { fragment ->
                             Text(
-                                text = item.text,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge
+                                text = fragment,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (children.isNotEmpty()) {
-                                TextButton(onClick = { onToggleCollapse(item.id) }) {
-                                    Text(
-                                        stringResource(
-                                            if (collapsed) R.string.lists_expand
-                                            else R.string.lists_collapse
-                                        )
-                                    )
-                                }
-                            }
                         }
-                        if (!collapsed) {
-                            children.forEach { child ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(start = 24.dp)
-                                ) {
-                                    Checkbox(
-                                        checked = child.state == ListItemState.DONE,
-                                        onCheckedChange = { onToggle(child.id) }
-                                    )
+                    }
+                    if (children.isNotEmpty()) {
+                        TextButton(onClick = { onToggleCollapse(item.id) }) {
+                            Text(
+                                stringResource(
+                                    if (collapsed) R.string.lists_expand
+                                    else R.string.lists_collapse
+                                )
+                            )
+                        }
+                    }
+                }
+                if (!collapsed) {
+                    children.forEach { child ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 24.dp)
+                        ) {
+                            Checkbox(
+                                checked = child.state == ListItemState.DONE,
+                                onCheckedChange = { onToggle(child.id) }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = child.text,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                fragmentLabel(child, list, recordingsById)?.let { fragment ->
                                     Text(
-                                        text = child.text,
-                                        style = MaterialTheme.typography.bodyMedium
+                                        text = fragment,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -230,14 +332,117 @@ private fun GroceriesTab(
                     }
                 }
             }
+            if (isComplete(progress)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.lists_all_bought),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val recordingId = list.recordingId
+                    if (recordingId != null) {
+                        TextButton(onClick = { onOpenRecording(recordingId) }) {
+                            Text(stringResource(R.string.lists_back_to_source))
+                        }
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.lists_item_placeholder)) }
+                )
+                Button(
+                    onClick = {
+                        val text = input.trim()
+                        if (text.isNotEmpty()) {
+                            onAddItem(text)
+                            input = ""
+                        }
+                    },
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Text(stringResource(R.string.lists_add_item))
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+    }
+}
+
+@Composable
+private fun sourceText(list: VoicePlanList, recordingsById: Map<String, Recording>): String =
+    when (val source = listSourceRef(list, recordingsById)) {
+        ListSourceRef.Manual -> stringResource(R.string.lists_source_manual)
+        ListSourceRef.Unavailable -> stringResource(R.string.lists_source_unavailable)
+        is ListSourceRef.FromRecording -> {
+            val time = formatRecordTime(
+                source.createdAt,
+                System.currentTimeMillis(),
+                TimeZone.getDefault().toZoneId()
+            )
+            if (source.confirmed) {
+                stringResource(R.string.lists_source_from_text, time)
+            } else {
+                stringResource(R.string.lists_source_from_recording, time)
+            }
+        }
+    }
+
+@Composable
+private fun fragmentLabel(
+    item: ListItem,
+    list: VoicePlanList,
+    recordingsById: Map<String, Recording>
+): String? = when (val fragment = itemFragment(item, list, recordingsById)) {
+    null -> null
+    ItemFragment.Text -> stringResource(R.string.lists_frag_text)
+    is ItemFragment.Recording -> stringResource(
+        R.string.lists_frag_recording,
+        formatRecordTime(
+            fragment.createdAt,
+            System.currentTimeMillis(),
+            TimeZone.getDefault().toZoneId()
+        )
+    )
 }
 
 @Composable
 private fun TasksTab(
     lists: List<VoicePlanList>,
     itemsByList: Map<String, List<ListItem>>,
+    recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
     onToggleItem: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
@@ -249,6 +454,7 @@ private fun TasksTab(
             TaskListCard(
                 list = list,
                 items = itemsByList[list.id].orEmpty(),
+                recordingsById = recordingsById,
                 collapsedItemIds = collapsedItemIds,
                 onToggleItem = onToggleItem,
                 onToggleCollapse = onToggleCollapse,
@@ -263,6 +469,7 @@ private fun TasksTab(
 private fun TaskListCard(
     list: VoicePlanList,
     items: List<ListItem>,
+    recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
     onToggleItem: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
@@ -272,6 +479,7 @@ private fun TaskListCard(
     var input by rememberSaveable(list.id) { mutableStateOf("") }
     var subItemParentId by remember { mutableStateOf<String?>(null) }
     val topLevel = items.filter { it.parentId == null }
+    val progress = progressFor(items, topLevelOnly = true)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -286,6 +494,20 @@ private fun TaskListCard(
                 },
                 style = MaterialTheme.typography.titleMedium
             )
+            Text(
+                text = sourceText(list, recordingsById),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = stringResource(
+                    R.string.lists_group_progress,
+                    progress.open,
+                    progress.done
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
             topLevel.forEach { item ->
                 val children = items.filter { it.parentId == item.id }
                 val collapsed = item.id in collapsedItemIds
@@ -294,11 +516,19 @@ private fun TaskListCard(
                         checked = item.state == ListItemState.DONE,
                         onCheckedChange = { onToggleItem(item.id) }
                     )
-                    Text(
-                        text = item.text,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.text,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        fragmentLabel(item, list, recordingsById)?.let { fragment ->
+                            Text(
+                                text = fragment,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (children.isNotEmpty()) {
                         TextButton(onClick = { onToggleCollapse(item.id) }) {
                             Text(
@@ -319,10 +549,19 @@ private fun TaskListCard(
                                 checked = child.state == ListItemState.DONE,
                                 onCheckedChange = { onToggleItem(child.id) }
                             )
-                            Text(
-                                text = child.text,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = child.text,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                fragmentLabel(child, list, recordingsById)?.let { fragment ->
+                                    Text(
+                                        text = fragment,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }

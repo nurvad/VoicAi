@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
     private val listsViewModel by lazy {
         val app = application as VoicePlanApp
-        ListViewModel(app.listRepository, lifecycleScope)
+        ListViewModel(app.listRepository, lifecycleScope, app.inboxRepository)
     }
 
     private val proposalsViewModel by lazy {
@@ -137,7 +137,13 @@ class MainActivity : ComponentActivity() {
                     ) {
                         when (screen.intValue) {
                             0 -> InboxScreen(viewModel, proposalsViewModel, recordDetailViewModel)
-                            1 -> ListsScreen(listsViewModel)
+                            1 -> ListsScreen(
+                                listsViewModel,
+                                onOpenRecording = { recordId ->
+                                    viewModel.openDetail(recordId)
+                                    screenState.intValue = 0
+                                }
+                            )
                             2 -> WeekScreen(weeklyViewModel)
                             else -> ReminderScreen(
                                 viewModel = remindersViewModel,

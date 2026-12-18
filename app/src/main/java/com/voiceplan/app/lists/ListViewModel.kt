@@ -1,10 +1,12 @@
 package com.voiceplan.app.lists
 
+import com.voiceplan.app.data.InboxRepository
 import com.voiceplan.app.data.ListRepository
 import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
 import com.voiceplan.app.domain.ListKind
 import com.voiceplan.app.domain.ListSource
+import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.VoicePlanList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +17,8 @@ import kotlinx.coroutines.launch
 
 class ListViewModel(
     private val repository: ListRepository,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val inboxRepository: InboxRepository? = null
 ) {
     enum class Tab {
         GROCERIES,
@@ -44,7 +47,8 @@ class ListViewModel(
         val lists: List<VoicePlanList> = emptyList(),
         val itemsByList: Map<String, List<ListItem>> = emptyMap(),
         val collapsedItemIds: Set<String> = emptySet(),
-        val error: UiError? = null
+        val error: UiError? = null,
+        val recordingsById: Map<String, Recording> = emptyMap()
     ) {
         val taskLists: List<VoicePlanList>
             get() = lists.filter { it.kind == ListKind.TASKS }
@@ -160,6 +164,27 @@ class ListViewModel(
     private suspend fun loadData() {
         val lists = repository.lists()
         val itemsByList = lists.associate { it.id to repository.itemsOf(it.id) }
-        _state.update { it.copy(lists = lists, itemsByList = itemsByList, error = null) }
+        val recordingsById = loadRecordings()
+        _state.update {
+            it.copy(
+                lists = lists,
+                itemsByList = itemsByList,
+                recordingsById = recordingsById,
+                error = null
+            )
+        }
+    }
+
+    // Записи для подписи источника/фрагмента. Сбой их загрузки не валит списки
+    // и не ставит ошибку — карта просто пустая.
+    private suspend fun loadRecordings(): Map<String, Recording> {
+        val repo = inboxRepository ?: return emptyMap()
+        return try {
+            repo.all().associateBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
     }
 }

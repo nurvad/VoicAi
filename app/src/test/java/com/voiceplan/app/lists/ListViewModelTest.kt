@@ -1,11 +1,17 @@
 package com.voiceplan.app.lists
 
+import com.voiceplan.app.data.InMemoryInboxRepository
 import com.voiceplan.app.data.InMemoryListRepository
+import com.voiceplan.app.data.InboxRepository
 import com.voiceplan.app.data.ListRepository
+import com.voiceplan.app.domain.LabelProposal
+import com.voiceplan.app.domain.LabelSource
 import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
 import com.voiceplan.app.domain.ListKind
 import com.voiceplan.app.domain.ListSource
+import com.voiceplan.app.domain.Recording
+import com.voiceplan.app.domain.ThoughtType
 import com.voiceplan.app.domain.VoicePlanList
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -341,6 +347,100 @@ class ListViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.state.value.error)
     }
+
+    @Test
+    fun `recordingsById заполняется из InboxRepository`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r1", confirmed = false))
+        val repo = InMemoryListRepository()
+        val list = repo.addRecordingList("Из записи", ListKind.GROCERIES, "r1")
+        repo.addRecordingItem(list.id, "Молоко", "r1", 0)
+        val viewModel = ListViewModel(repo, this, inbox)
+        advanceUntilIdle()
+
+        assertEquals("r1", viewModel.state.value.recordingsById["r1"]?.id)
+        assertEquals(1, viewModel.state.value.recordingsById.size)
+    }
+
+    @Test
+    fun `без inboxRepository карта записей пуста и списки грузятся`() = runTest {
+        val viewModel = ListViewModel(InMemoryListRepository(), this)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.recordingsById.isEmpty())
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `сбой inboxRepository не валит списки и не ставит ошибку`() = runTest {
+        val repo = InMemoryListRepository()
+        repo.addList("Продукты", ListKind.GROCERIES)
+        val viewModel = ListViewModel(repo, this, FailingInboxListRepository())
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.recordingsById.isEmpty())
+        assertNull(viewModel.state.value.error)
+        assertEquals(1, viewModel.state.value.lists.size)
+        assertEquals(1, viewModel.state.value.groceryLists.size)
+    }
+
+    @Test
+    fun `добавление пункта в покупки создаёт пункт и обновляет группу`() = runTest {
+        val viewModel = ListViewModel(InMemoryListRepository(), this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+
+        viewModel.addItem(listId, "Молоко")
+        viewModel.addItem(listId, "Хлеб")
+        advanceUntilIdle()
+
+        val group = viewModel.state.value.groceryGroups.single()
+        assertEquals(2, group.totalCount)
+        assertEquals(2, group.openCount)
+        assertEquals(0, group.doneCount)
+        assertEquals(
+            listOf("Молоко", "Хлеб"),
+            viewModel.state.value.itemsByList[listId]!!.map { it.text }
+        )
+    }
+
+    @Test
+    fun `DONE пункт учитывается в doneCount после переключения`() = runTest {
+        val viewModel = ListViewModel(InMemoryListRepository(), this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+        viewModel.addItem(listId, "Молоко")
+        advanceUntilIdle()
+
+        val item = viewModel.state.value.itemsByList[listId]!!.single()
+        viewModel.toggleItem(item.id)
+        advanceUntilIdle()
+
+        val group = viewModel.state.value.groceryGroups.single()
+        assertEquals(1, group.doneCount)
+        assertEquals(1, group.totalCount)
+        assertEquals(0, group.openCount)
+    }
+
+    private fun recording(id: String, confirmed: Boolean = false) = Recording(
+        id = id,
+        text = "Текст записи",
+        label = LabelProposal(ThoughtType.LIST, 80, LabelSource.RULES),
+        createdAt = 1_000L,
+        confirmed = confirmed
+    )
+}
+
+private class FailingInboxListRepository : InboxRepository {
+    override suspend fun add(recording: Recording) = Unit
+    override suspend fun all(): List<Recording> = throw IllegalStateException("inbox down")
+    override suspend fun getById(id: String): Recording? = null
+    override suspend fun confirm(id: String) = Unit
+    override suspend fun delete(id: String) = Unit
+    override suspend fun updateLabel(id: String, label: LabelProposal) = Unit
 }
 
 private class SeededListRepository(
