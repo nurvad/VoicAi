@@ -30,6 +30,8 @@ import com.voiceplan.app.lists.ListViewModel
 import com.voiceplan.app.lists.ListsScreen
 import com.voiceplan.app.reminders.ReminderScreen
 import com.voiceplan.app.reminders.ReminderViewModel
+import com.voiceplan.app.weekly.WeekScreen
+import com.voiceplan.app.weekly.WeeklyViewModel
 
 class MainActivity : ComponentActivity() {
     private val screenState = mutableIntStateOf(0)
@@ -61,6 +63,16 @@ class MainActivity : ComponentActivity() {
         ReminderViewModel(app.reminderRepository, lifecycleScope, app.alarmScheduler)
     }
 
+    private val weeklyViewModel by lazy {
+        val app = application as VoicePlanApp
+        WeeklyViewModel(
+            app.inboxRepository,
+            app.listRepository,
+            app.reminderRepository,
+            lifecycleScope
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyFocusIntent(intent)
@@ -88,6 +100,12 @@ class MainActivity : ComponentActivity() {
                                     onClick = { screen.intValue = 2 },
                                     modifier = Modifier.weight(1f)
                                 ) {
+                                    Text(stringResource(R.string.nav_week))
+                                }
+                                TextButton(
+                                    onClick = { screen.intValue = 3 },
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Text(stringResource(R.string.nav_reminders))
                                 }
                             }
@@ -102,6 +120,7 @@ class MainActivity : ComponentActivity() {
                         when (screen.intValue) {
                             0 -> InboxScreen(viewModel, proposalsViewModel)
                             1 -> ListsScreen(listsViewModel)
+                            2 -> WeekScreen(weeklyViewModel)
                             else -> ReminderScreen(
                                 viewModel = remindersViewModel,
                                 focusReminderId = focusReminderId.value,
@@ -123,7 +142,7 @@ class MainActivity : ComponentActivity() {
     private fun applyFocusIntent(intent: Intent?) {
         val reminderId = intent?.getStringExtra(AlarmConstants.EXTRA_REMINDER_ID) ?: return
         if (reminderId.isNotEmpty()) {
-            screenState.intValue = 2
+            screenState.intValue = 3
             focusReminderState.value = reminderId
         }
     }

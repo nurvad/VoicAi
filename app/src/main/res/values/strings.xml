@@ -111,4 +111,33 @@
     <string name="proposal_error_load">Не удалось загрузить предложения.</string>
     <string name="proposal_error_action">Не удалось выполнить действие. Попробуйте ещё раз.</string>
     <string name="proposal_retry">Повторить</string>
+    <string name="nav_week">Неделя</string>
+    <string name="week_title">Неделя</string>
+    <string name="week_subtitle">%1$s · считается без ручного подсчёта</string>
+    <string name="week_range_same_month">%1$d–%2$d %3$s</string>
+    <string name="week_range_cross_month">%1$d %2$s – %3$d %4$s</string>
+    <string-array name="week_months">
+        <item>января</item>
+        <item>февраля</item>
+        <item>марта</item>
+        <item>апреля</item>
+        <item>мая</item>
+        <item>июня</item>
+        <item>июля</item>
+        <item>августа</item>
+        <item>сентября</item>
+        <item>октября</item>
+        <item>ноября</item>
+        <item>декабря</item>
+    </string-array>
+    <string name="week_metric_captured">Захвачено</string>
+    <string name="week_metric_confirmed">Подтверждено</string>
+    <string name="week_metric_done">Сделано</string>
+    <string name="week_metric_hanging">Висит</string>
+    <string name="week_metric_older">Старше 7 дней</string>
+    <string name="week_split_done_in_app">сделано в приложении</string>
+    <string name="week_split_confirmed_no_reschedule">подтверждено без переносов</string>
+    <string name="week_note">Бюджеты §11 не замерены — цифры рассчитаны по данным приложения, без ручного подсчёта.</string>
+    <string name="week_error_load">Не удалось загрузить недельные метрики.</string>
+    <string name="week_retry">Повторить</string>
 </resources>
