@@ -3,6 +3,7 @@ package com.voiceplan.app
 import android.app.Application
 import androidx.room.Room
 import com.voiceplan.app.alarms.AlarmManagerScheduler
+import com.voiceplan.app.alarms.ReminderAutoScheduler
 import com.voiceplan.app.alarms.ReminderFireHandler
 import com.voiceplan.app.alarms.ReminderNotifier
 import com.voiceplan.app.alarms.ReminderResumer
@@ -64,6 +65,10 @@ class VoicePlanApp : Application() {
 
     val reminderFireHandler: ReminderFireHandler by lazy {
         ReminderFireHandler(reminderRepository, ReminderNotifier(this)::notify)
+    }
+
+    val reminderAutoScheduler: ReminderAutoScheduler by lazy {
+        ReminderAutoScheduler(reminderRepository, alarmScheduler)
     }
 
     val recordingLinkCounter: RecordingLinkCounter by lazy {

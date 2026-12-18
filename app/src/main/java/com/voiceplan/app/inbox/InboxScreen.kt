@@ -34,6 +34,7 @@ import com.voiceplan.app.domain.DeleteBlockReason
 import com.voiceplan.app.domain.Proposal
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
+import com.voiceplan.app.domain.Reminder
 import java.util.TimeZone
 
 @Composable
@@ -224,6 +225,7 @@ fun InboxScreen(
                         RecordingCard(
                             record = record,
                             allProposals = proposalState.proposals,
+                            reminder = reminderFor(state.reminders, record.id),
                             onOpen = viewModel::openDetail,
                             onCycleLabel = viewModel::cycleLabel
                         )
@@ -360,6 +362,7 @@ private fun deleteBlockText(reason: DeleteBlockReason): String = when (reason) {
 private fun RecordingCard(
     record: Recording,
     allProposals: List<Proposal>,
+    reminder: Reminder?,
     onOpen: (String) -> Unit,
     onCycleLabel: (String, Boolean) -> Unit
 ) {
@@ -397,6 +400,21 @@ private fun RecordingCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (reminder != null) {
+                Text(
+                    text = stringResource(
+                        R.string.inbox_reminder_meta,
+                        reminderTimeText(
+                            reminder.dueAtMillisZoned,
+                            System.currentTimeMillis(),
+                            reminderZone(reminder.timeZone)
+                        )
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
             val pendingCount = pendingProposalCount(allProposals, record.id)
             if (pendingCount > 0) {
                 Text(

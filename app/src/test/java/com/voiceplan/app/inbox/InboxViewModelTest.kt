@@ -1,11 +1,15 @@
 package com.voiceplan.app.inbox
 
 import com.voiceplan.app.data.InMemoryInboxRepository
+import com.voiceplan.app.data.InMemoryReminderRepository
 import com.voiceplan.app.data.InboxRepository
+import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.LabelProposal
 import com.voiceplan.app.domain.LabelSource
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLinkCounter
+import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderState
 import com.voiceplan.app.domain.Retention
 import com.voiceplan.app.domain.ThoughtType
 import kotlinx.coroutines.CancellationException
@@ -873,6 +877,64 @@ class InboxViewModelTest {
         assertEquals(id, viewModel.state.value.detailId)
         assertEquals(2, viewModel.state.value.records.size)
     }
+
+    @Test
+    fun `напоминания загружаются после load и reload`() = runTest {
+        val reminders = InMemoryReminderRepository()
+        reminders.add(reminder("rem-1", "r-1"))
+        val viewModel = InboxViewModel(
+            InMemoryInboxRepository(),
+            this,
+            reminderRepository = reminders
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("rem-1"), viewModel.state.value.reminders.map { it.id })
+
+        reminders.add(reminder("rem-2", "r-2"))
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        assertEquals(listOf("rem-1", "rem-2"), viewModel.state.value.reminders.map { it.id })
+    }
+
+    @Test
+    fun `без reminderRepository напоминания пусты и ошибки нет`() = runTest {
+        val viewModel = InboxViewModel(InMemoryInboxRepository(), this)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.reminders.isEmpty())
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `сбой reminderRepository не ставит ошибку и даёт пустые напоминания`() = runTest {
+        val viewModel = InboxViewModel(
+            InMemoryInboxRepository(),
+            this,
+            reminderRepository = FailingReminderListRepository()
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.reminders.isEmpty())
+        assertNull(viewModel.state.value.error)
+
+        viewModel.onInputChange("Купить молоко")
+        viewModel.capture()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.records.size)
+        assertTrue(viewModel.state.value.reminders.isEmpty())
+        assertNull(viewModel.state.value.error)
+    }
+
+    private fun reminder(id: String, recordingId: String) = Reminder(
+        id = id,
+        recordingId = recordingId,
+        text = "Напоминание",
+        dueAtMillisZoned = 1_800_000_000_000L,
+        timeZone = "UTC",
+        state = ReminderState.SET,
+        createdAt = 1_000L,
+        updatedAt = 1_000L
+    )
 }
 
 private class FakeLinkCounter(private val links: Int) : RecordingLinkCounter {
@@ -984,4 +1046,11 @@ private class FailingUpdateLabelRepository : InboxRepository {
         if (failUpdateLabel) throw IllegalStateException("updateLabel failed")
         delegate.updateLabel(id, label)
     }
+}
+private class FailingReminderListRepository : ReminderRepository {
+    override suspend fun add(reminder: Reminder) = Unit
+    override suspend fun update(reminder: Reminder) = Unit
+    override suspend fun delete(id: String) = Unit
+    override suspend fun all(): List<Reminder> = throw IllegalStateException("reminders down")
+    override suspend fun getById(id: String): Reminder? = null
 }

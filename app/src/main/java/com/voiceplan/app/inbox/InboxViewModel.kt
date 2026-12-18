@@ -1,11 +1,13 @@
 package com.voiceplan.app.inbox
 
 import com.voiceplan.app.data.InboxRepository
+import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.LabelingRules
 import com.voiceplan.app.domain.NoOpenLinksCounter
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
 import com.voiceplan.app.domain.RecordingLinkCounter
+import com.voiceplan.app.domain.Reminder
 import com.voiceplan.app.domain.Retention
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +21,8 @@ class InboxViewModel(
     private val repository: InboxRepository,
     private val scope: CoroutineScope,
     private val linkCounter: RecordingLinkCounter = NoOpenLinksCounter(),
-    private val onRecorded: (Recording) -> Unit = {}
+    private val onRecorded: (Recording) -> Unit = {},
+    private val reminderRepository: ReminderRepository? = null
 ) {
     enum class UiError {
         SAVE_FAILED,
@@ -34,7 +37,8 @@ class InboxViewModel(
         val selectedConfirmId: String? = null,
         val selectedOpenLinks: Int = 0,
         val filter: InboxFilter = InboxFilter.ALL,
-        val detailId: String? = null
+        val detailId: String? = null,
+        val reminders: List<Reminder> = emptyList()
     ) {
         val visibleRecords: List<Recording>
             get() = filterRecords(records, filter)
@@ -128,7 +132,20 @@ class InboxViewModel(
             } catch (e: Exception) {
                 _state.update { it.copy(error = UiError.LOAD_FAILED) }
             }
+            loadReminders()
         }
+    }
+
+    private suspend fun loadReminders() {
+        val repo = reminderRepository ?: return
+        val reminders = try {
+            repo.all()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        _state.update { it.copy(reminders = reminders) }
     }
 
     fun capture() {
@@ -257,5 +274,6 @@ class InboxViewModel(
         } catch (e: Exception) {
             _state.update { it.copy(error = UiError.LOAD_FAILED) }
         }
+        loadReminders()
     }
 }

@@ -28,11 +28,14 @@ import com.voiceplan.app.domain.Proposal
 import com.voiceplan.app.domain.ProposalStatus
 import com.voiceplan.app.domain.ProposalType
 import com.voiceplan.app.domain.Recording
+import com.voiceplan.app.domain.ReminderMethod
+import com.voiceplan.app.domain.ReminderState
 import com.voiceplan.app.domain.ThoughtType
+import java.time.ZoneId
 import java.util.TimeZone
 import kotlin.math.abs
 
-// Секции «Будильник» и «Обязательство» отложены (#27-E/F) и здесь не отображаются.
+// Секция «Обязательство» отложена (#27-F) и здесь не отображается.
 
 @Composable
 internal fun RecordDetailScreen(
@@ -188,6 +191,46 @@ internal fun RecordDetailScreen(
             }
         }
 
+        val detailReminders = if (detailState.recordingId == record.id) {
+            detailState.reminders
+        } else {
+            emptyList()
+        }
+        if (detailReminders.isNotEmpty()) {
+            SectionTitle(stringResource(R.string.detail_section_reminder))
+            detailReminders.forEach { reminder ->
+                Text(
+                    text = stringResource(
+                        R.string.detail_reminder_due,
+                        reminderTimeText(
+                            reminder.dueAtMillisZoned,
+                            System.currentTimeMillis(),
+                            reminderZone(reminder.timeZone)
+                        )
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    text = stringResource(
+                        when (reminder.state) {
+                            ReminderState.SUGGESTED -> R.string.reminders_state_suggested
+                            ReminderState.SET -> R.string.reminders_state_set
+                            ReminderState.FIRED -> R.string.reminders_state_fired
+                            ReminderState.DONE -> R.string.reminders_state_done
+                            ReminderState.CANCELLED -> R.string.reminders_state_cancelled
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (reminder.method == ReminderMethod.CRITICAL) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+
         if (record.confirmed) {
             Text(
                 text = stringResource(R.string.detail_confirmed_note),
@@ -338,6 +381,18 @@ internal fun ProposalsPanel(
         }
     }
 }
+
+@Composable
+internal fun reminderTimeText(dueMillis: Long, nowMillis: Long, zone: ZoneId): String =
+    when (val label = formatReminderTime(dueMillis, nowMillis, zone)) {
+        is ReminderTimeLabel.Today -> stringResource(R.string.reminder_time_today, label.time)
+        is ReminderTimeLabel.Tomorrow -> stringResource(R.string.reminder_time_tomorrow, label.time)
+        is ReminderTimeLabel.Date -> stringResource(
+            R.string.reminder_time_date,
+            label.date,
+            label.time
+        )
+    }
 
 @Composable
 internal fun labelTitle(type: ThoughtType): String = stringResource(

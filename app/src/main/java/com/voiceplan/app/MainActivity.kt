@@ -33,6 +33,7 @@ import com.voiceplan.app.reminders.ReminderScreen
 import com.voiceplan.app.reminders.ReminderViewModel
 import com.voiceplan.app.weekly.WeekScreen
 import com.voiceplan.app.weekly.WeeklyViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val screenState = mutableIntStateOf(0)
@@ -44,7 +45,13 @@ class MainActivity : ComponentActivity() {
             app.inboxRepository,
             lifecycleScope,
             app.recordingLinkCounter,
-            onRecorded = { proposalsViewModel.suggest(it.id) }
+            onRecorded = { recording ->
+                proposalsViewModel.suggest(recording.id)
+                lifecycleScope.launch {
+                    runCatching { app.reminderAutoScheduler.onRecorded(recording) }
+                }
+            },
+            reminderRepository = app.reminderRepository
         )
     }
 
@@ -66,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
     private val recordDetailViewModel by lazy {
         val app = application as VoicePlanApp
-        RecordDetailViewModel(app.listRepository, lifecycleScope)
+        RecordDetailViewModel(app.listRepository, app.reminderRepository, lifecycleScope)
     }
 
     private val remindersViewModel by lazy {

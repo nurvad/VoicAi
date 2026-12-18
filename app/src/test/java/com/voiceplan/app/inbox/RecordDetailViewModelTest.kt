@@ -1,10 +1,14 @@
 package com.voiceplan.app.inbox
 
 import com.voiceplan.app.data.InMemoryListRepository
+import com.voiceplan.app.data.InMemoryReminderRepository
 import com.voiceplan.app.data.ListRepository
+import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.ListItem
 import com.voiceplan.app.domain.ListItemState
 import com.voiceplan.app.domain.ListKind
+import com.voiceplan.app.domain.Reminder
+import com.voiceplan.app.domain.ReminderState
 import com.voiceplan.app.domain.VoicePlanList
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -24,7 +28,7 @@ class RecordDetailViewModelTest {
         val other = lists.addRecordingList("Дела", ListKind.TASKS, "r-2")
         lists.addRecordingItem(other.id, "Позвонить", "r-2", 0)
         lists.addList("Ручной", ListKind.TASKS)
-        val vm = RecordDetailViewModel(lists, this)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
 
         vm.load("r-1")
         advanceUntilIdle()
@@ -38,7 +42,7 @@ class RecordDetailViewModelTest {
 
     @Test
     fun `load без списков даёт пустые коллекции без ошибки`() = runTest {
-        val vm = RecordDetailViewModel(InMemoryListRepository(), this)
+        val vm = RecordDetailViewModel(InMemoryListRepository(), InMemoryReminderRepository(), this)
 
         vm.load("r-none")
         advanceUntilIdle()
@@ -57,7 +61,7 @@ class RecordDetailViewModelTest {
         lists.addRecordingItem(first.id, "A", "r-1", 0)
         val second = lists.addRecordingList("Вторая", ListKind.GROCERIES, "r-2")
         lists.addRecordingItem(second.id, "B", "r-2", 0)
-        val vm = RecordDetailViewModel(lists, this)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
 
         vm.load("r-1")
         advanceUntilIdle()
@@ -76,7 +80,7 @@ class RecordDetailViewModelTest {
         val lists = InMemoryListRepository()
         val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
         val item = lists.addRecordingItem(list.id, "Молоко", "r-1", 0)!!
-        val vm = RecordDetailViewModel(lists, this)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
         vm.load("r-1")
         advanceUntilIdle()
         assertEquals(ListItemState.OPEN, vm.state.value.itemsByList[list.id]!!.single().state)
@@ -96,7 +100,7 @@ class RecordDetailViewModelTest {
     @Test
     fun `toggleItem до load ничего не делает`() = runTest {
         val lists = FlakyListRepository()
-        val vm = RecordDetailViewModel(lists, this)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
 
         vm.toggleItem("любой")
         advanceUntilIdle()
@@ -110,7 +114,7 @@ class RecordDetailViewModelTest {
         val lists = FlakyListRepository()
         val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
         val item = lists.addRecordingItem(list.id, "Молоко", "r-1", 0)!!
-        val vm = RecordDetailViewModel(lists, this)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
         vm.load("r-1")
         advanceUntilIdle()
         lists.failToggle = true
@@ -131,7 +135,7 @@ class RecordDetailViewModelTest {
         val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
         lists.addRecordingItem(list.id, "Молоко", "r-1", 0)
         lists.failLists = true
-        val vm = RecordDetailViewModel(lists, this)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
 
         vm.load("r-1")
         advanceUntilIdle()
@@ -147,6 +151,54 @@ class RecordDetailViewModelTest {
         assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
         assertEquals(1, vm.state.value.itemsByList[list.id]!!.size)
     }
+
+    @Test
+    fun `load отдаёт напоминания только этой записи`() = runTest {
+        val reminders = InMemoryReminderRepository()
+        reminders.add(reminder("rem-1", "r-1"))
+        reminders.add(reminder("rem-2", "r-2"))
+        val vm = RecordDetailViewModel(InMemoryListRepository(), reminders, this)
+
+        vm.load("r-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("rem-1"), vm.state.value.reminders.map { it.id })
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `сбой reminderRepository не валит списки и не ставит ошибку`() = runTest {
+        val lists = InMemoryListRepository()
+        val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
+        lists.addRecordingItem(list.id, "Молоко", "r-1", 0)
+        val vm = RecordDetailViewModel(lists, FailingReminderRepository(), this)
+
+        vm.load("r-1")
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.error)
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertTrue(vm.state.value.reminders.isEmpty())
+    }
+
+    private fun reminder(id: String, recordingId: String) = Reminder(
+        id = id,
+        recordingId = recordingId,
+        text = "Напоминание",
+        dueAtMillisZoned = 1_800_000_000_000L,
+        timeZone = "UTC",
+        state = ReminderState.SET,
+        createdAt = 1_000L,
+        updatedAt = 1_000L
+    )
+}
+
+private class FailingReminderRepository : ReminderRepository {
+    override suspend fun add(reminder: Reminder) = Unit
+    override suspend fun update(reminder: Reminder) = Unit
+    override suspend fun delete(id: String) = Unit
+    override suspend fun all(): List<Reminder> = throw IllegalStateException("reminders down")
+    override suspend fun getById(id: String): Reminder? = null
 }
 
 private class FlakyListRepository : ListRepository {

@@ -1,7 +1,9 @@
 package com.voiceplan.app.inbox
 
 import com.voiceplan.app.data.ListRepository
+import com.voiceplan.app.data.ReminderRepository
 import com.voiceplan.app.domain.ListItem
+import com.voiceplan.app.domain.Reminder
 import com.voiceplan.app.domain.VoicePlanList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -10,8 +12,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/*
+ * Состояние экрана деталей записи: списки этой записи и связанные напоминания.
+ * Сбой reminderRepository не валит списки: напоминания остаются пустыми,
+ * ошибка не ставится (напоминания — вторичная информация для деталей).
+ */
 class RecordDetailViewModel(
     private val listRepository: ListRepository,
+    private val reminderRepository: ReminderRepository,
     private val scope: CoroutineScope
 ) {
     enum class UiError {
@@ -23,7 +31,8 @@ class RecordDetailViewModel(
         val recordingId: String? = null,
         val lists: List<VoicePlanList> = emptyList(),
         val itemsByList: Map<String, List<ListItem>> = emptyMap(),
-        val error: UiError? = null
+        val error: UiError? = null,
+        val reminders: List<Reminder> = emptyList()
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -40,7 +49,8 @@ class RecordDetailViewModel(
                     recordingId = recordingId,
                     lists = emptyList(),
                     itemsByList = emptyMap(),
-                    error = UiError.LOAD_FAILED
+                    error = UiError.LOAD_FAILED,
+                    reminders = loadReminders(recordingId)
                 )
             }
         }
@@ -70,7 +80,8 @@ class RecordDetailViewModel(
                     it.copy(
                         lists = emptyList(),
                         itemsByList = emptyMap(),
-                        error = UiError.LOAD_FAILED
+                        error = UiError.LOAD_FAILED,
+                        reminders = loadReminders(recordingId)
                     )
                 }
             }
@@ -89,7 +100,16 @@ class RecordDetailViewModel(
             recordingId = recordingId,
             lists = lists,
             itemsByList = itemsByList,
-            error = null
+            error = null,
+            reminders = loadReminders(recordingId)
         )
+    }
+
+    private suspend fun loadReminders(recordingId: String): List<Reminder> = try {
+        reminderRepository.all().filter { it.recordingId == recordingId }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
     }
 }

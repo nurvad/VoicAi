@@ -135,6 +135,12 @@
     <string name="detail_section_lists">Списки и пункты</string>
     <string name="detail_list_progress">%1$d / %2$d</string>
     <string name="detail_confirmed_note">Текст подтверждён. Первичный источник — этот текст.</string>
+    <string name="inbox_reminder_meta">будильник %1$s</string>
+    <string name="detail_section_reminder">Будильник</string>
+    <string name="detail_reminder_due">Поставлен: %1$s</string>
+    <string name="reminder_time_today">сегодня, %1$s</string>
+    <string name="reminder_time_tomorrow">завтра, %1$s</string>
+    <string name="reminder_time_date">%1$s, %2$s</string>
     <string name="proposal_signature">предложение · правила v1</string>
     <string name="proposal_accept">Принять</string>
     <string name="proposal_reject">Отклонить</string>
