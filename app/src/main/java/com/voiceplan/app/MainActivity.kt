@@ -26,6 +26,7 @@ import com.voiceplan.app.domain.RuleProposalGenerator
 import com.voiceplan.app.inbox.InboxScreen
 import com.voiceplan.app.inbox.InboxViewModel
 import com.voiceplan.app.inbox.ProposalViewModel
+import com.voiceplan.app.inbox.RecordDetailViewModel
 import com.voiceplan.app.lists.ListViewModel
 import com.voiceplan.app.lists.ListsScreen
 import com.voiceplan.app.reminders.ReminderScreen
@@ -61,6 +62,11 @@ class MainActivity : ComponentActivity() {
             RuleProposalGenerator(),
             lifecycleScope
         )
+    }
+
+    private val recordDetailViewModel by lazy {
+        val app = application as VoicePlanApp
+        RecordDetailViewModel(app.listRepository, lifecycleScope)
     }
 
     private val remindersViewModel by lazy {
@@ -123,7 +129,7 @@ class MainActivity : ComponentActivity() {
                             .padding(padding)
                     ) {
                         when (screen.intValue) {
-                            0 -> InboxScreen(viewModel, proposalsViewModel)
+                            0 -> InboxScreen(viewModel, proposalsViewModel, recordDetailViewModel)
                             1 -> ListsScreen(listsViewModel)
                             2 -> WeekScreen(weeklyViewModel)
                             else -> ReminderScreen(

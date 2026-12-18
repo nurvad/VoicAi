@@ -33,7 +33,8 @@ class InboxViewModel(
         val error: UiError? = null,
         val selectedConfirmId: String? = null,
         val selectedOpenLinks: Int = 0,
-        val filter: InboxFilter = InboxFilter.ALL
+        val filter: InboxFilter = InboxFilter.ALL,
+        val detailId: String? = null
     ) {
         val visibleRecords: List<Recording>
             get() = filterRecords(records, filter)
@@ -61,6 +62,15 @@ class InboxViewModel(
 
     fun setFilter(filter: InboxFilter) {
         _state.update { it.copy(filter = filter) }
+    }
+
+    fun openDetail(id: String) {
+        if (_state.value.records.none { it.id == id }) return
+        _state.update { it.copy(detailId = id) }
+    }
+
+    fun closeDetail() {
+        _state.update { it.copy(detailId = null) }
     }
 
     /*
@@ -224,7 +234,8 @@ class InboxViewModel(
                         records = it.records.filterNot { r -> r.id == id },
                         selectedConfirmId = null,
                         selectedOpenLinks = 0,
-                        error = null
+                        error = null,
+                        detailId = if (it.detailId == id) null else it.detailId
                     )
                 }
             } catch (e: CancellationException) {

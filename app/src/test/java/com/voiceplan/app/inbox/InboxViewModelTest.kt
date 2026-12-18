@@ -779,6 +779,100 @@ class InboxViewModelTest {
         assertTrue(viewModel.state.value.visibleRecords.isEmpty())
         assertEquals(1, viewModel.state.value.records.size)
     }
+
+    @Test
+    fun `openDetail открывает существующую запись и closeDetail закрывает`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+
+        viewModel.openDetail(id)
+        assertEquals(id, viewModel.state.value.detailId)
+
+        viewModel.closeDetail()
+        assertNull(viewModel.state.value.detailId)
+    }
+
+    @Test
+    fun `openDetail несуществующей записи не меняет detailId`() = runTest {
+        val viewModel = InboxViewModel(InMemoryInboxRepository(), this)
+        advanceUntilIdle()
+
+        viewModel.openDetail("нет-такой")
+
+        assertNull(viewModel.state.value.detailId)
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `delete текущей detail-записи сбрасывает detailId`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        viewModel.confirm(id)
+        advanceUntilIdle()
+        viewModel.openDetail(id)
+        assertEquals(id, viewModel.state.value.detailId)
+
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        viewModel.delete(id)
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.detailId)
+    }
+
+    @Test
+    fun `confirm не сбрасывает detailId`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+        viewModel.openDetail(id)
+
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        viewModel.confirm(id)
+        advanceUntilIdle()
+
+        assertEquals(id, viewModel.state.value.detailId)
+        assertTrue(viewModel.state.value.records.single().confirmed)
+    }
+
+    @Test
+    fun `setFilter capture и reload не сбрасывают detailId`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+        viewModel.openDetail(id)
+
+        viewModel.setFilter(InboxFilter.TASK)
+        viewModel.onInputChange("Купить молоко, хлеб")
+        viewModel.capture()
+        advanceUntilIdle()
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(id, viewModel.state.value.detailId)
+        assertEquals(2, viewModel.state.value.records.size)
+    }
 }
 
 private class FakeLinkCounter(private val links: Int) : RecordingLinkCounter {

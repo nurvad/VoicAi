@@ -1,6 +1,6 @@
 package com.voiceplan.app.inbox
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,46 +24,45 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.TimeZone
-import kotlin.math.abs
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.ConfirmBlockReason
 import com.voiceplan.app.domain.DeleteBlockReason
 import com.voiceplan.app.domain.Proposal
-import com.voiceplan.app.domain.ProposalStatus
-import com.voiceplan.app.domain.ProposalType
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.RecordingLifecycle
-import com.voiceplan.app.domain.ThoughtType
+import java.util.TimeZone
 
 @Composable
-fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel) {
+fun InboxScreen(
+    viewModel: InboxViewModel,
+    proposalsViewModel: ProposalViewModel,
+    recordDetailViewModel: RecordDetailViewModel
+) {
     val state by viewModel.state.collectAsState()
     val proposalState by proposalsViewModel.state.collectAsState()
+    val detailRecord = state.detailId?.let { id -> state.records.firstOrNull { it.id == id } }
+    if (state.detailId != null && detailRecord == null) {
+        LaunchedEffect(state.detailId) {
+            viewModel.closeDetail()
+        }
+    }
+    val detailProposals = detailRecord
+        ?.let { rec -> proposalState.proposals.filter { it.recordingId == rec.id } }
+        .orEmpty()
+    if (detailRecord != null) {
+        LaunchedEffect(detailRecord.id, detailProposals) {
+            recordDetailViewModel.load(detailRecord.id)
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        OutlinedTextField(
-            value = state.input,
-            onValueChange = viewModel::onInputChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.inbox_input_placeholder)) }
-        )
-        Button(
-            onClick = viewModel::capture,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.inbox_save))
-        }
         if (state.error == InboxViewModel.UiError.SAVE_FAILED) {
             Text(
                 text = stringResource(R.string.inbox_error_save),
@@ -119,96 +117,117 @@ fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel
                 Text(stringResource(R.string.proposal_retry))
             }
         }
-        val waiting = waitingCount(state.records, proposalState.proposals)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(
-                        if (waiting > 0) R.string.inbox_batch_title else R.string.inbox_batch_done_title
-                    ),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = if (waiting > 0) {
-                        pluralStringResource(R.plurals.inbox_batch_waiting, waiting, waiting)
-                    } else {
-                        stringResource(R.string.inbox_batch_nothing)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Button(
-                onClick = proposalsViewModel::suggestMissing,
-                enabled = waiting > 0
-            ) {
-                Text(stringResource(R.string.inbox_batch_run))
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val filters = listOf(
-                InboxFilter.ALL to R.string.inbox_filter_all,
-                InboxFilter.TASK to R.string.inbox_filter_task,
-                InboxFilter.IDEA to R.string.inbox_filter_idea,
-                InboxFilter.FACT to R.string.inbox_filter_fact,
-                InboxFilter.LIST to R.string.inbox_filter_list
-            )
-            filters.forEach { (filter, labelRes) ->
-                FilterChip(
-                    selected = state.filter == filter,
-                    onClick = { viewModel.setFilter(filter) },
-                    label = { Text(stringResource(labelRes)) }
-                )
-            }
-        }
-        Text(
-            text = stringResource(R.string.inbox_label_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        if (state.records.isEmpty()) {
-            Text(
-                text = stringResource(R.string.inbox_empty),
-                modifier = Modifier.padding(top = 16.dp),
-                style = MaterialTheme.typography.bodyMedium
-            )
-        } else if (state.visibleRecords.isEmpty()) {
-            Text(
-                text = stringResource(R.string.inbox_filter_empty),
-                modifier = Modifier.padding(top = 16.dp),
-                style = MaterialTheme.typography.bodyMedium
+        if (detailRecord != null) {
+            RecordDetailScreen(
+                record = detailRecord,
+                proposalsViewModel = proposalsViewModel,
+                recordDetailViewModel = recordDetailViewModel,
+                onBack = viewModel::closeDetail,
+                onCycleLabel = viewModel::cycleLabel,
+                onConfirmClick = viewModel::requestConfirm,
+                onDeleteClick = viewModel::requestConfirm,
+                modifier = Modifier.weight(1f)
             )
         } else {
-            LazyColumn(
+            OutlinedTextField(
+                value = state.input,
+                onValueChange = viewModel::onInputChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.inbox_input_placeholder)) }
+            )
+            Button(
+                onClick = viewModel::capture,
                 modifier = Modifier
-                    .padding(top = 16.dp)
-                    .weight(1f)
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
             ) {
-                items(state.visibleRecords, key = { it.id }) { record ->
-                    RecordingCard(
-                        record = record,
-                        proposals = proposalState.proposals.filter { it.recordingId == record.id },
-                        allProposals = proposalState.proposals,
-                        onSuggest = proposalsViewModel::suggest,
-                        onAccept = proposalsViewModel::accept,
-                        onReject = proposalsViewModel::reject,
-                        onRevert = proposalsViewModel::revert,
-                        onConfirmClick = viewModel::requestConfirm,
-                        onDeleteClick = viewModel::requestConfirm,
-                        onCycleLabel = viewModel::cycleLabel
+                Text(stringResource(R.string.inbox_save))
+            }
+            val waiting = waitingCount(state.records, proposalState.proposals)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            if (waiting > 0) R.string.inbox_batch_title else R.string.inbox_batch_done_title
+                        ),
+                        style = MaterialTheme.typography.titleMedium
                     )
+                    Text(
+                        text = if (waiting > 0) {
+                            pluralStringResource(R.plurals.inbox_batch_waiting, waiting, waiting)
+                        } else {
+                            stringResource(R.string.inbox_batch_nothing)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Button(
+                    onClick = proposalsViewModel::suggestMissing,
+                    enabled = waiting > 0
+                ) {
+                    Text(stringResource(R.string.inbox_batch_run))
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val filters = listOf(
+                    InboxFilter.ALL to R.string.inbox_filter_all,
+                    InboxFilter.TASK to R.string.inbox_filter_task,
+                    InboxFilter.IDEA to R.string.inbox_filter_idea,
+                    InboxFilter.FACT to R.string.inbox_filter_fact,
+                    InboxFilter.LIST to R.string.inbox_filter_list
+                )
+                filters.forEach { (filter, labelRes) ->
+                    FilterChip(
+                        selected = state.filter == filter,
+                        onClick = { viewModel.setFilter(filter) },
+                        label = { Text(stringResource(labelRes)) }
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.inbox_label_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            if (state.records.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.inbox_empty),
+                    modifier = Modifier.padding(top = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else if (state.visibleRecords.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.inbox_filter_empty),
+                    modifier = Modifier.padding(top = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .padding(top = 16.dp)
+                        .weight(1f)
+                ) {
+                    items(state.visibleRecords, key = { it.id }) { record ->
+                        RecordingCard(
+                            record = record,
+                            allProposals = proposalState.proposals,
+                            onOpen = viewModel::openDetail,
+                            onCycleLabel = viewModel::cycleLabel
+                        )
+                    }
                 }
             }
         }
@@ -288,6 +307,10 @@ private fun ConfirmDialog(
                         text = stringResource(R.string.confirm_warning),
                         modifier = Modifier.padding(top = 8.dp)
                     )
+                    Text(
+                        text = recording.text,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                     if (confirmReason != null) {
                         Text(
                             text = confirmBlockText(confirmReason),
@@ -336,20 +359,15 @@ private fun deleteBlockText(reason: DeleteBlockReason): String = when (reason) {
 @Composable
 private fun RecordingCard(
     record: Recording,
-    proposals: List<Proposal>,
     allProposals: List<Proposal>,
-    onSuggest: (String) -> Unit,
-    onAccept: (String) -> Unit,
-    onReject: (String) -> Unit,
-    onRevert: (String) -> Unit,
-    onConfirmClick: (String) -> Unit,
-    onDeleteClick: (String) -> Unit,
+    onOpen: (String) -> Unit,
     onCycleLabel: (String, Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
+            .clickable { onOpen(record.id) }
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -360,27 +378,9 @@ private fun RecordingCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "${labelTitle(record.label.type)}, ${record.label.confidence}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.pointerInput(record.id) {
-                        var total = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { total = 0f },
-                            onDragEnd = {
-                                if (abs(total) >= 24.dp.toPx()) {
-                                    onCycleLabel(record.id, total > 0f)
-                                }
-                                total = 0f
-                            },
-                            onDragCancel = { total = 0f },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                total += dragAmount
-                            }
-                        )
-                    }
+                LabelChip(
+                    record = record,
+                    onCycleLabel = onCycleLabel
                 )
                 Text(
                     text = formatRecordTime(
@@ -421,102 +421,7 @@ private fun RecordingCard(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                Button(
-                    onClick = { onDeleteClick(record.id) },
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Text(stringResource(R.string.inbox_delete))
-                }
-            } else {
-                if (proposals.isNotEmpty()) {
-                    ProposalsPanel(
-                        proposals = proposals,
-                        onAccept = onAccept,
-                        onReject = onReject,
-                        onRevert = onRevert
-                    )
-                }
-                OutlinedButton(
-                    onClick = { onSuggest(record.id) },
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Text(stringResource(R.string.inbox_propose))
-                }
-                Button(
-                    onClick = { onConfirmClick(record.id) },
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Text(stringResource(R.string.recording_confirm))
-                }
             }
         }
     }
 }
-
-@Composable
-private fun ProposalsPanel(
-    proposals: List<Proposal>,
-    onAccept: (String) -> Unit,
-    onReject: (String) -> Unit,
-    onRevert: (String) -> Unit
-) {
-    Column(modifier = Modifier.padding(top = 8.dp)) {
-        Text(
-            text = stringResource(R.string.proposal_signature),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        proposals.forEach { proposal ->
-            val extra = if (proposal.type == ProposalType.LIST && proposal.items.isNotEmpty()) {
-                " · " + stringResource(R.string.proposal_items_count, proposal.items.size)
-            } else {
-                ""
-            }
-            Text(
-                text = proposal.name + extra,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            when (proposal.status) {
-                ProposalStatus.PENDING -> Row(modifier = Modifier.padding(top = 4.dp)) {
-                    Button(
-                        onClick = { onAccept(proposal.id) },
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Text(stringResource(R.string.proposal_accept))
-                    }
-                    OutlinedButton(onClick = { onReject(proposal.id) }) {
-                        Text(stringResource(R.string.proposal_reject))
-                    }
-                }
-                ProposalStatus.ACCEPTED -> Row(modifier = Modifier.padding(top = 4.dp)) {
-                    Text(
-                        text = stringResource(R.string.proposal_status_accepted),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 12.dp, top = 8.dp)
-                    )
-                    OutlinedButton(onClick = { onRevert(proposal.id) }) {
-                        Text(stringResource(R.string.proposal_revert))
-                    }
-                }
-                ProposalStatus.REJECTED -> Text(
-                    text = stringResource(R.string.proposal_status_rejected),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun labelTitle(type: ThoughtType): String = stringResource(
-    when (type) {
-        ThoughtType.TASK -> R.string.label_task
-        ThoughtType.IDEA -> R.string.label_idea
-        ThoughtType.FACT -> R.string.label_fact
-        ThoughtType.LIST -> R.string.label_list
-    }
-)

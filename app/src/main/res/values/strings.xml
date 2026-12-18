@@ -124,6 +124,17 @@
     <string name="inbox_filter_list">Списки</string>
     <string name="inbox_filter_empty">Нет записей с этой меткой.</string>
     <string name="inbox_label_hint">свайп по метке — сменить тип</string>
+    <string name="detail_back">Назад</string>
+    <string name="detail_status_confirmed">текст подтверждён</string>
+    <string name="detail_status_on_device">запись на устройстве</string>
+    <string name="detail_section_text">Исходный текст</string>
+    <string name="detail_text_local_note">Текст сохранён локально. Первичный источник — этот текст; аудио в v1 нет.</string>
+    <string name="detail_text_confirmed_note">Текст подтверждён. Первичный источник — этот текст, изменить его нельзя.</string>
+    <string name="detail_section_proposals">Предложения разбора</string>
+    <string name="detail_no_proposals">Предложений пока нет.</string>
+    <string name="detail_section_lists">Списки и пункты</string>
+    <string name="detail_list_progress">%1$d / %2$d</string>
+    <string name="detail_confirmed_note">Текст подтверждён. Первичный источник — этот текст.</string>
     <string name="proposal_signature">предложение · правила v1</string>
     <string name="proposal_accept">Принять</string>
     <string name="proposal_reject">Отклонить</string>
