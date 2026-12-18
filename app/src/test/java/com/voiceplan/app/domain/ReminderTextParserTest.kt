@@ -101,7 +101,7 @@ class ReminderTextParserTest {
     }
 
     @Test
-    fun `в 10.3 и в 10,3 не считаются временем`() {
+    fun `в 10-3 и в 10,3 не считаются временем`() {
         assertNull(parse("в 10.3"))
         assertNull(parse("в 10,3"))
         assertNull(parse("завтра в 10.3"))
