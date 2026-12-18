@@ -1,5 +1,6 @@
 package com.voiceplan.app.inbox
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.TimeZone
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.ConfirmBlockReason
 import com.voiceplan.app.domain.DeleteBlockReason
@@ -111,6 +113,37 @@ fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel
                 Text(stringResource(R.string.proposal_retry))
             }
         }
+        val waiting = waitingCount(state.records, proposalState.proposals)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        if (waiting > 0) R.string.inbox_batch_title else R.string.inbox_batch_done_title
+                    ),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = if (waiting > 0) {
+                        pluralStringResource(R.plurals.inbox_batch_waiting, waiting, waiting)
+                    } else {
+                        stringResource(R.string.inbox_batch_nothing)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = proposalsViewModel::suggestMissing,
+                enabled = waiting > 0
+            ) {
+                Text(stringResource(R.string.inbox_batch_run))
+            }
+        }
         if (state.records.isEmpty()) {
             Text(
                 text = stringResource(R.string.inbox_empty),
@@ -127,6 +160,7 @@ fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel
                     RecordingCard(
                         record = record,
                         proposals = proposalState.proposals.filter { it.recordingId == record.id },
+                        allProposals = proposalState.proposals,
                         onSuggest = proposalsViewModel::suggest,
                         onAccept = proposalsViewModel::accept,
                         onReject = proposalsViewModel::reject,
@@ -262,6 +296,7 @@ private fun deleteBlockText(reason: DeleteBlockReason): String = when (reason) {
 private fun RecordingCard(
     record: Recording,
     proposals: List<Proposal>,
+    allProposals: List<Proposal>,
     onSuggest: (String) -> Unit,
     onAccept: (String) -> Unit,
     onReject: (String) -> Unit,
@@ -279,16 +314,47 @@ private fun RecordingCard(
                 text = record.text,
                 style = MaterialTheme.typography.bodyLarge
             )
-            Text(
-                text = "${labelTitle(record.label.type)}, ${record.label.confidence}%",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${labelTitle(record.label.type)}, ${record.label.confidence}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = formatRecordTime(
+                        record.createdAt,
+                        System.currentTimeMillis(),
+                        TimeZone.getDefault().toZoneId()
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = stringResource(R.string.inbox_saved_caption),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            val pendingCount = pendingProposalCount(allProposals, record.id)
+            if (pendingCount > 0) {
+                Text(
+                    text = pluralStringResource(R.plurals.inbox_proposals_badge, pendingCount, pendingCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            if (isWaitingForAnalysis(record, allProposals)) {
+                Text(
+                    text = stringResource(R.string.inbox_waiting_analysis),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
             if (record.confirmed) {
                 Text(
                     text = stringResource(R.string.recording_confirmed_badge),

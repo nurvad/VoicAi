@@ -39,7 +39,12 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel by lazy {
         val app = application as VoicePlanApp
-        InboxViewModel(app.inboxRepository, lifecycleScope, app.recordingLinkCounter)
+        InboxViewModel(
+            app.inboxRepository,
+            lifecycleScope,
+            app.recordingLinkCounter,
+            onRecorded = { proposalsViewModel.suggest(it.id) }
+        )
     }
 
     private val listsViewModel by lazy {

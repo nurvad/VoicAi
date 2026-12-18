@@ -507,6 +507,78 @@ class InboxViewModelTest {
         assertEquals("черновик", viewModel.state.value.input)
         assertEquals(InboxViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
     }
+
+    @Test
+    fun `после успешного сохранения onRecorded вызывается один раз с сохранённой записью`() = runTest {
+        val recorded = mutableListOf<Recording>()
+        val viewModel = InboxViewModel(
+            InMemoryInboxRepository(),
+            this,
+            onRecorded = { recorded.add(it) }
+        )
+        advanceUntilIdle()
+
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        assertEquals(1, recorded.size)
+        assertEquals("Позвонить маме", recorded.single().text)
+        assertEquals(recorded.single().id, viewModel.state.value.records.single().id)
+    }
+
+    @Test
+    fun `пустой ввод не вызывает onRecorded`() = runTest {
+        val recorded = mutableListOf<Recording>()
+        val viewModel = InboxViewModel(
+            InMemoryInboxRepository(),
+            this,
+            onRecorded = { recorded.add(it) }
+        )
+        advanceUntilIdle()
+
+        viewModel.onInputChange("   ")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        assertTrue(recorded.isEmpty())
+    }
+
+    @Test
+    fun `сбой repository add не вызывает onRecorded и даёт SAVE_FAILED`() = runTest {
+        val recorded = mutableListOf<Recording>()
+        val viewModel = InboxViewModel(
+            FailingSaveRepository(),
+            this,
+            onRecorded = { recorded.add(it) }
+        )
+        advanceUntilIdle()
+
+        viewModel.onInputChange("Не потерять")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        assertTrue(recorded.isEmpty())
+        assertEquals(InboxViewModel.UiError.SAVE_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `исключение в onRecorded не ломает сохранение`() = runTest {
+        val viewModel = InboxViewModel(
+            InMemoryInboxRepository(),
+            this,
+            onRecorded = { throw IllegalStateException("proposal down") }
+        )
+        advanceUntilIdle()
+
+        viewModel.onInputChange("Сохранено несмотря на сбой")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        assertEquals("", viewModel.state.value.input)
+        assertEquals(1, viewModel.state.value.records.size)
+        assertNull(viewModel.state.value.error)
+    }
 }
 
 private class FakeLinkCounter(private val links: Int) : RecordingLinkCounter {

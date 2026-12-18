@@ -918,6 +918,150 @@ class ProposalViewModelTest {
         assertEquals(oldList, accepted.acceptedListId)
         assertEquals(restored.map { it.id }, accepted.acceptedItemIds)
     }
+
+    @Test
+    fun `suggestMissing создаёт предложения для неподтверждённых без Proposal`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        inbox.add(recording("r-2", "Позвонить маме"))
+        val proposals = InMemoryProposalRepository()
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertEquals(1, proposals.byRecording("r-1").size)
+        assertEquals(1, proposals.byRecording("r-2").size)
+        assertEquals(ProposalStatus.PENDING, proposals.byRecording("r-1").single().status)
+        assertEquals(ProposalStatus.PENDING, proposals.byRecording("r-2").single().status)
+        assertNull(vm.state.value.error)
+        assertEquals(2, vm.state.value.proposals.size)
+    }
+
+    @Test
+    fun `suggestMissing пропускает подтверждённые записи`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб", confirmed = true))
+        inbox.add(recording("r-2", "Позвонить маме"))
+        val proposals = InMemoryProposalRepository()
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertTrue(proposals.byRecording("r-1").isEmpty())
+        assertEquals(1, proposals.byRecording("r-2").size)
+    }
+
+    @Test
+    fun `suggestMissing пропускает записи с любыми существующими предложениями включая REJECTED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        inbox.add(recording("r-2", "Позвонить маме"))
+        inbox.add(recording("r-3", "Позвонить папе"))
+        val proposals = InMemoryProposalRepository()
+        proposals.add(proposal("p-1", "r-1", status = ProposalStatus.PENDING))
+        proposals.add(proposal("p-2", "r-2", status = ProposalStatus.REJECTED))
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertEquals(1, proposals.byRecording("r-1").size)
+        assertEquals(1, proposals.byRecording("r-2").size)
+        assertEquals(1, proposals.byRecording("r-3").size)
+        assertEquals(ProposalStatus.REJECTED, proposals.byRecording("r-2").single().status)
+    }
+
+    @Test
+    fun `повторный suggestMissing не дублирует предложения`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        val proposals = InMemoryProposalRepository()
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertEquals(1, proposals.byRecording("r-1").size)
+        assertEquals(1, vm.state.value.proposals.size)
+    }
+
+    @Test
+    fun `сбой add в suggestMissing откатывает добавленное в этом вызове и даёт SAVE_FAILED`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        inbox.add(recording("r-2", "Позвонить маме"))
+        val proposals = FailingSecondAddProposalRepository()
+        proposals.failOnAddId = "p-1"
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertTrue(proposals.all().isEmpty())
+    }
+
+    @Test
+    fun `пустой инбокс в suggestMissing не даёт ошибок и предложений`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        val proposals = InMemoryProposalRepository()
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.error)
+        assertTrue(proposals.all().isEmpty())
+        assertTrue(vm.state.value.proposals.isEmpty())
+    }
+
+    private var counter = 0
 }
 
 private class TwoProposalsGenerator : ProposalGenerator {

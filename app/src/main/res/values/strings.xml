@@ -100,6 +100,23 @@
     <string name="reminders_channel_routine">Напоминания</string>
     <string name="reminders_channel_critical">Критичные напоминания</string>
     <string name="inbox_propose">Предложить разбор</string>
+    <string name="inbox_batch_title">Разбор</string>
+    <string name="inbox_batch_done_title">Всё разобрано</string>
+    <plurals name="inbox_batch_waiting">
+        <item quantity="one">%d запись ждёт разбора</item>
+        <item quantity="few">%d записи ждут разбора</item>
+        <item quantity="many">%d записей ждут разбора</item>
+        <item quantity="other">%d записей ждут разбора</item>
+    </plurals>
+    <string name="inbox_batch_nothing">новых записей для разбора нет</string>
+    <string name="inbox_batch_run">Разобрать сейчас</string>
+    <plurals name="inbox_proposals_badge">
+        <item quantity="one">%d предложение</item>
+        <item quantity="few">%d предложения</item>
+        <item quantity="many">%d предложений</item>
+        <item quantity="other">%d предложений</item>
+    </plurals>
+    <string name="inbox_waiting_analysis">ждёт разбора</string>
     <string name="proposal_signature">предложение · правила v1</string>
     <string name="proposal_accept">Принять</string>
     <string name="proposal_reject">Отклонить</string>

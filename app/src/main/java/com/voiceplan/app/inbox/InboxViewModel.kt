@@ -18,7 +18,8 @@ import java.util.UUID
 class InboxViewModel(
     private val repository: InboxRepository,
     private val scope: CoroutineScope,
-    private val linkCounter: RecordingLinkCounter = NoOpenLinksCounter()
+    private val linkCounter: RecordingLinkCounter = NoOpenLinksCounter(),
+    private val onRecorded: (Recording) -> Unit = {}
 ) {
     enum class UiError {
         SAVE_FAILED,
@@ -85,6 +86,12 @@ class InboxViewModel(
             } catch (e: Exception) {
                 _state.update { it.copy(error = UiError.SAVE_FAILED) }
                 return@launch
+            }
+            try {
+                onRecorded(recording)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
             _state.update { it.copy(input = "", error = null) }
             reloadRecords()

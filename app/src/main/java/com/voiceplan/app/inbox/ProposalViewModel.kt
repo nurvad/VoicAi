@@ -10,6 +10,7 @@ import com.voiceplan.app.domain.ProposalDefaults
 import com.voiceplan.app.domain.ProposalGenerator
 import com.voiceplan.app.domain.ProposalStatus
 import com.voiceplan.app.domain.ProposalType
+import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.VoicePlanList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class ProposalViewModel(
     fun suggest(recordingId: String) {
         clearError()
         scope.launch {
+            val addedIds = mutableListOf<String>()
             try {
                 suggestMutex.withLock {
                     val recording = inboxRepository.getById(recordingId)
@@ -71,29 +73,11 @@ class ProposalViewModel(
                         setError(UiError.ACTION_FAILED)
                         return@launch
                     }
-                    val existing = proposalRepository.byRecording(recordingId)
-                    // Контентное дополнение: добавляем только предложения, которых ещё нет
-                    // в наборе (нет предложения с тем же type && name && items).
-                    val existingKeys = existing.map { Triple(it.type, it.name, it.items) }.toSet()
-                    val missing = generator.propose(recording)
-                        .filter { p -> Triple(p.type, p.name, p.items) !in existingKeys }
-                    if (missing.isNotEmpty()) {
-                        val addedIds = mutableListOf<String>()
-                        try {
-                            missing.forEach { proposalRepository.add(it); addedIds.add(it.id) }
-                        } catch (e: Exception) {
-                            withContext(NonCancellable) {
-                                addedIds.forEach { id ->
-                                    try {
-                                        proposalRepository.delete(id)
-                                    } catch (ce: CancellationException) {
-                                        throw ce
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                            }
-                            throw e
-                        }
+                    try {
+                        topUp(recording, addedIds)
+                    } catch (e: Exception) {
+                        rollbackAdded(addedIds)
+                        throw e
                     }
                 }
             } catch (e: CancellationException) {
@@ -103,6 +87,64 @@ class ProposalViewModel(
                 return@launch
             }
             reload()
+        }
+    }
+
+    /**
+     * Разбор всех неподтверждённых записей без единого Proposal любого статуса
+     * (аналог кнопки «Разобрать сейчас»). Под suggestMutex читает inboxRepository.all(),
+     * отбирает !confirmed && byRecording(id).isEmpty(), для каждой записи выполняет
+     * контентный top-up. При сбое любого add откатывает все добавленные в этом вызове
+     * Proposal в NonCancellable (best-effort), затем reload() и SAVE_FAILED.
+     * Пустой список — успех без ошибки; двойной тап безопасен (Mutex).
+     */
+    fun suggestMissing() {
+        clearError()
+        scope.launch {
+            val addedIds = mutableListOf<String>()
+            try {
+                suggestMutex.withLock {
+                    val targets = inboxRepository.all()
+                        .filter { !it.confirmed }
+                        .filter { proposalRepository.byRecording(it.id).isEmpty() }
+                    try {
+                        targets.forEach { recording -> topUp(recording, addedIds) }
+                    } catch (e: Exception) {
+                        rollbackAdded(addedIds)
+                        throw e
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reload()
+                setError(UiError.SAVE_FAILED)
+                return@launch
+            }
+            reload()
+        }
+    }
+
+    private suspend fun topUp(recording: Recording, addedIds: MutableList<String>) {
+        val existing = proposalRepository.byRecording(recording.id)
+        // Контентное дополнение: добавляем только предложения, которых ещё нет
+        // в наборе (нет предложения с тем же type && name && items).
+        val existingKeys = existing.map { Triple(it.type, it.name, it.items) }.toSet()
+        val missing = generator.propose(recording)
+            .filter { p -> Triple(p.type, p.name, p.items) !in existingKeys }
+        missing.forEach { proposalRepository.add(it); addedIds.add(it.id) }
+    }
+
+    private suspend fun rollbackAdded(addedIds: List<String>) {
+        withContext(NonCancellable) {
+            addedIds.forEach { id ->
+                try {
+                    proposalRepository.delete(id)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
