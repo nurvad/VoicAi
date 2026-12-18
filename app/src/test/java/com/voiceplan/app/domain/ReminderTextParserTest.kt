@@ -92,6 +92,15 @@ class ReminderTextParserTest {
     }
 
     @Test
+    fun `неполные и лишние минуты не считаются временем`() {
+        assertNull(parse("в 10:3"))
+        assertNull(parse("в 10:"))
+        assertNull(parse("в 10:30:00"))
+        assertNull(parse("завтра в 10:"))
+        assertNull(parse("завтра в 10:30:00"))
+    }
+
+    @Test
     fun `текст без времени даёт null`() {
         assertNull(parse("купить молоко"))
     }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -366,6 +367,8 @@ private fun RecordingCard(
     onOpen: (String) -> Unit,
     onCycleLabel: (String, Boolean) -> Unit
 ) {
+    val nowMillis = remember { System.currentTimeMillis() }
+    val zone = remember { TimeZone.getDefault().toZoneId() }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -388,8 +391,8 @@ private fun RecordingCard(
                 Text(
                     text = formatRecordTime(
                         record.createdAt,
-                        System.currentTimeMillis(),
-                        TimeZone.getDefault().toZoneId()
+                        nowMillis,
+                        zone
                     ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -406,7 +409,7 @@ private fun RecordingCard(
                         R.string.inbox_reminder_meta,
                         reminderTimeText(
                             reminder.dueAtMillisZoned,
-                            System.currentTimeMillis(),
+                            nowMillis,
                             reminderZone(reminder.timeZone)
                         )
                     ),

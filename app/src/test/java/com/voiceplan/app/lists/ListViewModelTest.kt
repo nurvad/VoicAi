@@ -425,6 +425,56 @@ class ListViewModelTest {
         assertEquals(0, group.openCount)
     }
 
+    @Test
+    fun `успешные addItem и addSubItem инкрементят счётчики успеха`() = runTest {
+        val viewModel = ListViewModel(InMemoryListRepository(), this)
+        advanceUntilIdle()
+        viewModel.selectTab(ListViewModel.Tab.TASKS)
+        viewModel.createList("Дела")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+
+        viewModel.addItem(listId, "Пункт")
+        advanceUntilIdle()
+        val item = viewModel.state.value.itemsByList[listId]!!.single()
+        assertEquals(1, viewModel.state.value.addItemSuccessCount)
+        assertEquals(0, viewModel.state.value.addSubItemSuccessCount)
+
+        viewModel.addSubItem(item.id, "Подпункт")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.addSubItemSuccessCount)
+        assertEquals(2, viewModel.state.value.itemsByList[listId]!!.size)
+    }
+
+    @Test
+    fun `сбой addItem и addSubItem не инкрементит счётчики и даёт ACTION_FAILED`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+        viewModel.addItem(listId, "Молоко")
+        advanceUntilIdle()
+        val itemId = viewModel.state.value.itemsByList[listId]!!.single().id
+        val listsBefore = viewModel.state.value.lists
+        val itemsBefore = viewModel.state.value.itemsByList
+
+        repository.failActions = true
+        viewModel.addItem(listId, "Хлеб")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.addItemSuccessCount)
+        assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertEquals(listsBefore, viewModel.state.value.lists)
+        assertEquals(itemsBefore, viewModel.state.value.itemsByList)
+
+        viewModel.addSubItem(itemId, "Подпункт")
+        advanceUntilIdle()
+        assertEquals(0, viewModel.state.value.addSubItemSuccessCount)
+        assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertEquals(itemsBefore, viewModel.state.value.itemsByList)
+    }
+
     private fun recording(id: String, confirmed: Boolean = false) = Recording(
         id = id,
         text = "Текст записи",

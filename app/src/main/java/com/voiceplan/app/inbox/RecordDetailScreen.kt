@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -51,6 +52,8 @@ internal fun RecordDetailScreen(
     val proposalState by proposalsViewModel.state.collectAsState()
     val detailState by recordDetailViewModel.state.collectAsState()
     val recordProposals = proposalState.proposals.filter { it.recordingId == record.id }
+    val nowMillis = remember { System.currentTimeMillis() }
+    val zone = remember { TimeZone.getDefault().toZoneId() }
 
     BackHandler(onBack = onBack)
 
@@ -68,8 +71,8 @@ internal fun RecordDetailScreen(
         Text(
             text = formatRecordTime(
                 record.createdAt,
-                System.currentTimeMillis(),
-                TimeZone.getDefault().toZoneId()
+                nowMillis,
+                zone
             ) + " · " + stringResource(
                 if (record.confirmed) R.string.detail_status_confirmed
                 else R.string.detail_status_on_device
@@ -137,10 +140,12 @@ internal fun RecordDetailScreen(
             }
         }
 
-        val detailLists = if (detailState.recordingId == record.id) detailState.lists else emptyList()
-        if (detailLists.isNotEmpty()) {
+        val detailMatches = detailState.recordingId == record.id
+        val detailLists = if (detailMatches) detailState.lists else emptyList()
+        val detailError = if (detailMatches) detailState.error else null
+        if (detailLists.isNotEmpty() || detailError != null) {
             SectionTitle(stringResource(R.string.detail_section_lists))
-            if (detailState.error == RecordDetailViewModel.UiError.LOAD_FAILED) {
+            if (detailError == RecordDetailViewModel.UiError.LOAD_FAILED) {
                 Text(
                     text = stringResource(R.string.lists_error_load),
                     color = MaterialTheme.colorScheme.error
@@ -152,7 +157,7 @@ internal fun RecordDetailScreen(
                     Text(stringResource(R.string.lists_retry))
                 }
             }
-            if (detailState.error == RecordDetailViewModel.UiError.ACTION_FAILED) {
+            if (detailError == RecordDetailViewModel.UiError.ACTION_FAILED) {
                 Text(
                     text = stringResource(R.string.lists_error_action),
                     color = MaterialTheme.colorScheme.error
@@ -204,7 +209,7 @@ internal fun RecordDetailScreen(
                         R.string.detail_reminder_due,
                         reminderTimeText(
                             reminder.dueAtMillisZoned,
-                            System.currentTimeMillis(),
+                            nowMillis,
                             reminderZone(reminder.timeZone)
                         )
                     ),

@@ -48,7 +48,9 @@ class ListViewModel(
         val itemsByList: Map<String, List<ListItem>> = emptyMap(),
         val collapsedItemIds: Set<String> = emptySet(),
         val error: UiError? = null,
-        val recordingsById: Map<String, Recording> = emptyMap()
+        val recordingsById: Map<String, Recording> = emptyMap(),
+        val addItemSuccessCount: Int = 0,
+        val addSubItemSuccessCount: Int = 0
     ) {
         val taskLists: List<VoicePlanList>
             get() = lists.filter { it.kind == ListKind.TASKS }
@@ -109,20 +111,35 @@ class ListViewModel(
     fun addItem(listId: String, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        runAction { repository.addItem(listId, trimmed) }
+        runAction(
+            action = { repository.addItem(listId, trimmed) },
+            onSuccess = {
+                _state.update { it.copy(addItemSuccessCount = it.addItemSuccessCount + 1) }
+            }
+        )
     }
 
     fun addSubItem(parentItemId: String, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        runAction { repository.addSubItem(parentItemId, trimmed) }
+        runAction(
+            action = { repository.addSubItem(parentItemId, trimmed) },
+            onSuccess = {
+                _state.update {
+                    it.copy(addSubItemSuccessCount = it.addSubItemSuccessCount + 1)
+                }
+            }
+        )
     }
 
     fun toggleItem(itemId: String) {
         runAction { repository.toggleItem(itemId) }
     }
 
-    private fun runAction(action: suspend () -> Unit) {
+    private fun runAction(
+        action: suspend () -> Unit,
+        onSuccess: () -> Unit = {}
+    ) {
         _state.update { if (it.error == UiError.ACTION_FAILED) it.copy(error = null) else it }
         scope.launch {
             try {
@@ -135,6 +152,7 @@ class ListViewModel(
                 }
                 return@launch
             }
+            onSuccess()
             reload()
         }
     }

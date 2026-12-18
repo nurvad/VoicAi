@@ -26,6 +26,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,6 +124,7 @@ fun ListsScreen(viewModel: ListViewModel, onOpenRecording: (String) -> Unit = {}
                             lists = state.groceryLists,
                             recordingsById = state.recordingsById,
                             collapsedItemIds = state.collapsedItemIds,
+                            addItemSuccessCount = state.addItemSuccessCount,
                             onToggle = viewModel::toggleItem,
                             onToggleCollapse = viewModel::toggleCollapse,
                             onAddItem = viewModel::addItem,
@@ -133,6 +135,8 @@ fun ListsScreen(viewModel: ListViewModel, onOpenRecording: (String) -> Unit = {}
                             itemsByList = state.itemsByList,
                             recordingsById = state.recordingsById,
                             collapsedItemIds = state.collapsedItemIds,
+                            addItemSuccessCount = state.addItemSuccessCount,
+                            addSubItemSuccessCount = state.addSubItemSuccessCount,
                             onToggleItem = viewModel::toggleItem,
                             onToggleCollapse = viewModel::toggleCollapse,
                             onAddItem = viewModel::addItem,
@@ -163,6 +167,7 @@ private fun GroceriesTab(
     lists: List<VoicePlanList>,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
+    addItemSuccessCount: Int,
     onToggle: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String, String) -> Unit,
@@ -183,6 +188,7 @@ private fun GroceriesTab(
                     list = list,
                     recordingsById = recordingsById,
                     collapsedItemIds = collapsedItemIds,
+                    addItemSuccessCount = addItemSuccessCount,
                     onToggle = onToggle,
                     onToggleCollapse = onToggleCollapse,
                     onAddItem = { text -> onAddItem(group.listId, text) },
@@ -234,13 +240,22 @@ private fun GroceryGroupCard(
     list: VoicePlanList,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
+    addItemSuccessCount: Int,
     onToggle: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String) -> Unit,
     onOpenRecording: (String) -> Unit
 ) {
     var input by rememberSaveable(group.listId) { mutableStateOf("") }
+    var lastAddCount by rememberSaveable(group.listId) { mutableStateOf(addItemSuccessCount) }
+    LaunchedEffect(addItemSuccessCount) {
+        if (addItemSuccessCount != lastAddCount) {
+            input = ""
+            lastAddCount = addItemSuccessCount
+        }
+    }
     val progress = progressFor(group.items, topLevelOnly = false)
+    val source = listSourceRef(list, recordingsById)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -345,10 +360,12 @@ private fun GroceryGroupCard(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    val recordingId = list.recordingId
-                    if (recordingId != null) {
-                        TextButton(onClick = { onOpenRecording(recordingId) }) {
-                            Text(stringResource(R.string.lists_back_to_source))
+                    if (source is ListSourceRef.FromRecording) {
+                        val recordingId = list.recordingId
+                        if (recordingId != null) {
+                            TextButton(onClick = { onOpenRecording(recordingId) }) {
+                                Text(stringResource(R.string.lists_back_to_source))
+                            }
                         }
                     }
                 }
@@ -368,7 +385,6 @@ private fun GroceryGroupCard(
                         val text = input.trim()
                         if (text.isNotEmpty()) {
                             onAddItem(text)
-                            input = ""
                         }
                     },
                     modifier = Modifier.padding(start = 8.dp)
@@ -402,16 +418,14 @@ private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun sourceText(list: VoicePlanList, recordingsById: Map<String, Recording>): String =
-    when (val source = listSourceRef(list, recordingsById)) {
+private fun sourceText(list: VoicePlanList, recordingsById: Map<String, Recording>): String {
+    val now = remember { System.currentTimeMillis() }
+    val zone = remember { TimeZone.getDefault().toZoneId() }
+    return when (val source = listSourceRef(list, recordingsById)) {
         ListSourceRef.Manual -> stringResource(R.string.lists_source_manual)
         ListSourceRef.Unavailable -> stringResource(R.string.lists_source_unavailable)
         is ListSourceRef.FromRecording -> {
-            val time = formatRecordTime(
-                source.createdAt,
-                System.currentTimeMillis(),
-                TimeZone.getDefault().toZoneId()
-            )
+            val time = formatRecordTime(source.createdAt, now, zone)
             if (source.confirmed) {
                 stringResource(R.string.lists_source_from_text, time)
             } else {
@@ -419,23 +433,24 @@ private fun sourceText(list: VoicePlanList, recordingsById: Map<String, Recordin
             }
         }
     }
+}
 
 @Composable
 private fun fragmentLabel(
     item: ListItem,
     list: VoicePlanList,
     recordingsById: Map<String, Recording>
-): String? = when (val fragment = itemFragment(item, list, recordingsById)) {
-    null -> null
-    ItemFragment.Text -> stringResource(R.string.lists_frag_text)
-    is ItemFragment.Recording -> stringResource(
-        R.string.lists_frag_recording,
-        formatRecordTime(
-            fragment.createdAt,
-            System.currentTimeMillis(),
-            TimeZone.getDefault().toZoneId()
+): String? {
+    val now = remember { System.currentTimeMillis() }
+    val zone = remember { TimeZone.getDefault().toZoneId() }
+    return when (val fragment = itemFragment(item, list, recordingsById)) {
+        null -> null
+        ItemFragment.Text -> stringResource(R.string.lists_frag_text)
+        is ItemFragment.Recording -> stringResource(
+            R.string.lists_frag_recording,
+            formatRecordTime(fragment.createdAt, now, zone)
         )
-    )
+    }
 }
 
 @Composable
@@ -444,6 +459,8 @@ private fun TasksTab(
     itemsByList: Map<String, List<ListItem>>,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
+    addItemSuccessCount: Int,
+    addSubItemSuccessCount: Int,
     onToggleItem: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String, String) -> Unit,
@@ -456,6 +473,8 @@ private fun TasksTab(
                 items = itemsByList[list.id].orEmpty(),
                 recordingsById = recordingsById,
                 collapsedItemIds = collapsedItemIds,
+                addItemSuccessCount = addItemSuccessCount,
+                addSubItemSuccessCount = addSubItemSuccessCount,
                 onToggleItem = onToggleItem,
                 onToggleCollapse = onToggleCollapse,
                 onAddItem = { text -> onAddItem(list.id, text) },
@@ -471,13 +490,29 @@ private fun TaskListCard(
     items: List<ListItem>,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
+    addItemSuccessCount: Int,
+    addSubItemSuccessCount: Int,
     onToggleItem: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String) -> Unit,
     onAddSubItem: (String, String) -> Unit
 ) {
     var input by rememberSaveable(list.id) { mutableStateOf("") }
+    var lastAddCount by rememberSaveable(list.id) { mutableStateOf(addItemSuccessCount) }
+    LaunchedEffect(addItemSuccessCount) {
+        if (addItemSuccessCount != lastAddCount) {
+            input = ""
+            lastAddCount = addItemSuccessCount
+        }
+    }
     var subItemParentId by remember { mutableStateOf<String?>(null) }
+    var lastSubItemCount by remember { mutableStateOf(addSubItemSuccessCount) }
+    LaunchedEffect(addSubItemSuccessCount) {
+        if (addSubItemSuccessCount != lastSubItemCount) {
+            subItemParentId = null
+            lastSubItemCount = addSubItemSuccessCount
+        }
+    }
     val topLevel = items.filter { it.parentId == null }
     val progress = progressFor(items, topLevelOnly = true)
     Card(
@@ -588,7 +623,6 @@ private fun TaskListCard(
                     onClick = {
                         if (input.isNotBlank()) {
                             onAddItem(input)
-                            input = ""
                         }
                     },
                     modifier = Modifier.padding(start = 8.dp)
@@ -607,7 +641,6 @@ private fun TaskListCard(
             onDismiss = { subItemParentId = null },
             onConfirm = { text ->
                 onAddSubItem(parentId, text)
-                subItemParentId = null
             }
         )
     }

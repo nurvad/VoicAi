@@ -13,6 +13,7 @@ import com.voiceplan.app.domain.ReminderState
 import com.voiceplan.app.domain.Retention
 import com.voiceplan.app.domain.ThoughtType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -785,6 +786,27 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `серия быстрых свайпов с задержкой getById не теряет шаг`() = runTest {
+        val repository = DelayedGetByIdInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val before = viewModel.state.value.records.single()
+        assertEquals(ThoughtType.TASK, before.label.type)
+        val expected = nextThoughtType(nextThoughtType(ThoughtType.TASK, true), true)
+
+        viewModel.cycleLabel(before.id, forward = true)
+        viewModel.cycleLabel(before.id, forward = true)
+        advanceUntilIdle()
+
+        assertEquals(expected, repository.getById(before.id)!!.label.type)
+        assertEquals(expected, viewModel.state.value.records.single().label.type)
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
     fun `openDetail открывает существующую запись и closeDetail закрывает`() = runTest {
         val repository = InMemoryInboxRepository()
         val viewModel = InboxViewModel(repository, this)
@@ -834,6 +856,41 @@ class InboxViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.state.value.detailId)
+    }
+
+    @Test
+    fun `delete другой записи не сбрасывает detailId текущей`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        viewModel.onInputChange("Купить молоко, хлеб")
+        viewModel.capture()
+        advanceUntilIdle()
+        val records = viewModel.state.value.records
+        assertEquals(2, records.size)
+        val current = records.first { it.text == "Позвонить маме" }
+        val other = records.first { it.text == "Купить молоко, хлеб" }
+
+        listOf(current.id, other.id).forEach { id ->
+            viewModel.requestConfirm(id)
+            advanceUntilIdle()
+            viewModel.confirm(id)
+            advanceUntilIdle()
+        }
+        viewModel.openDetail(current.id)
+        assertEquals(current.id, viewModel.state.value.detailId)
+
+        viewModel.requestConfirm(other.id)
+        advanceUntilIdle()
+        viewModel.delete(other.id)
+        advanceUntilIdle()
+
+        assertEquals(current.id, viewModel.state.value.detailId)
+        assertEquals(1, viewModel.state.value.records.size)
+        assertEquals(current.id, viewModel.state.value.records.single().id)
     }
 
     @Test
@@ -1053,4 +1110,18 @@ private class FailingReminderListRepository : ReminderRepository {
     override suspend fun delete(id: String) = Unit
     override suspend fun all(): List<Reminder> = throw IllegalStateException("reminders down")
     override suspend fun getById(id: String): Reminder? = null
+}
+
+private class DelayedGetByIdInboxRepository : InboxRepository {
+    private val delegate = InMemoryInboxRepository()
+    override suspend fun add(recording: Recording) = delegate.add(recording)
+    override suspend fun all(): List<Recording> = delegate.all()
+    override suspend fun getById(id: String): Recording? {
+        delay(50)
+        return delegate.getById(id)
+    }
+    override suspend fun confirm(id: String) = delegate.confirm(id)
+    override suspend fun delete(id: String) = delegate.delete(id)
+    override suspend fun updateLabel(id: String, label: LabelProposal) =
+        delegate.updateLabel(id, label)
 }

@@ -12,6 +12,8 @@ import com.voiceplan.app.domain.Recording
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /*
  * Автосоздание критичного напоминания по времени из текста записи (#27-E).
@@ -76,11 +78,11 @@ class ReminderAutoScheduler(
     }
 
     private suspend fun deleteQuietly(id: String) {
-        try {
-            reminderRepository.delete(id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
+        withContext(NonCancellable) {
+            try {
+                reminderRepository.delete(id)
+            } catch (_: Exception) {
+            }
         }
     }
 }

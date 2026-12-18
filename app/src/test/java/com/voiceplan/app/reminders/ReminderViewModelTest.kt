@@ -657,6 +657,52 @@ class ReminderViewModelTest {
         assertNull(viewModel.state.value.error)
     }
 
+    @Test
+    fun `edit при сбое schedule после успешного update даёт SAVE_FAILED, БД и журнал обновлены`() = runTest {
+        val fixedNow = 2_000_000_000_000L
+        val original = Reminder(
+            id = "r1",
+            text = "Старое",
+            dueAtMillisZoned = fixedNow + 1_000L,
+            timeZone = "UTC",
+            method = ReminderMethod.ROUTINE,
+            state = ReminderState.SET,
+            createdAt = 1_000L,
+            updatedAt = 1_000L,
+            journal = listOf(ReminderJournal.scheduled(1_000L))
+        )
+        val delegate = InMemoryReminderRepository()
+        delegate.add(original)
+        val log = mutableListOf<String>()
+        val repository = LoggingReminderRepository(delegate, log)
+        val scheduler = LoggingAlarmScheduler(log).apply { throwOnSchedule = true }
+        val viewModel = ReminderViewModel(repository, this, scheduler, now = { fixedNow })
+        advanceUntilIdle()
+        log.clear()
+
+        val newDue = fixedNow + 3_600_000L
+        viewModel.edit("r1", "Новое", newDue, "UTC", ReminderMethod.CRITICAL)
+        advanceUntilIdle()
+
+        assertEquals(ReminderViewModel.UiError.SAVE_FAILED, viewModel.state.value.error)
+        assertEquals(0, viewModel.state.value.editedCount)
+        val stored = delegate.getById("r1")!!
+        assertEquals("Новое", stored.text)
+        assertEquals(newDue, stored.dueAtMillisZoned)
+        assertEquals(ReminderMethod.CRITICAL, stored.method)
+        assertEquals(ReminderState.SET, stored.state)
+        assertEquals(
+            listOf(
+                ReminderJournal.scheduled(1_000L),
+                ReminderJournal.scheduled(fixedNow)
+            ),
+            stored.journal
+        )
+        assertTrue("cancel:r1" in log)
+        assertTrue("update:r1:$newDue" in log)
+        assertTrue("schedule:r1:$newDue" in log)
+    }
+
     private fun reminder(id: String, dueAt: Long): Reminder = Reminder(
         id = id,
         recordingId = null,

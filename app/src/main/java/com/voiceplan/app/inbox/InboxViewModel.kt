@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 class InboxViewModel(
@@ -46,6 +48,7 @@ class InboxViewModel(
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+    private val labelMutex = Mutex()
 
     init {
         load()
@@ -81,44 +84,48 @@ class InboxViewModel(
      * Ручная смена типа метки свайпом по чипу: меняется только label.type
      * по кругу ThoughtType.entries; confidence и source не пересчитываются,
      * LabelSource не вводится, текст/confirmed/retention не трогаются.
-     * Серия свайпов берёт актуальную метку через getById.
+     * Серия свайпов берёт актуальную метку через getById под labelMutex:
+     * критическая секция (чтение → вычисление → updateLabel → локальное
+     * обновление/ошибка) выполняется последовательно, шаги не теряются.
      */
     fun cycleLabel(recordId: String, forward: Boolean) {
         scope.launch {
-            val recording = try {
-                repository.getById(recordId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(error = UiError.ACTION_FAILED) }
-                reloadRecords()
-                return@launch
-            }
-            if (recording == null) {
-                reloadRecords()
-                return@launch
-            }
-            val newLabel = recording.label.copy(
-                type = nextThoughtType(recording.label.type, forward)
-            )
-            try {
-                repository.updateLabel(recordId, newLabel)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(error = UiError.ACTION_FAILED) }
-                reloadRecords()
-                return@launch
-            }
-            _state.update {
-                it.copy(
-                    records = it.records.map { r ->
-                        if (r.id == recordId) r.copy(label = newLabel) else r
-                    },
-                    error = null
+            labelMutex.withLock {
+                val recording = try {
+                    repository.getById(recordId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                    reloadRecords()
+                    return@withLock
+                }
+                if (recording == null) {
+                    reloadRecords()
+                    return@withLock
+                }
+                val newLabel = recording.label.copy(
+                    type = nextThoughtType(recording.label.type, forward)
                 )
+                try {
+                    repository.updateLabel(recordId, newLabel)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                    reloadRecords()
+                    return@withLock
+                }
+                _state.update {
+                    it.copy(
+                        records = it.records.map { r ->
+                            if (r.id == recordId) r.copy(label = newLabel) else r
+                        },
+                        error = null
+                    )
+                }
+                reloadRecords()
             }
-            reloadRecords()
         }
     }
 

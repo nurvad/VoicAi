@@ -130,7 +130,26 @@ class RecordDetailViewModelTest {
     }
 
     @Test
-    fun `сбой load даёт LOAD_FAILED и пустые списки, retry успешен после восстановления`() = runTest {
+    fun `сбой load при уже показанных данных ставит LOAD_FAILED и не обнуляет списки`() = runTest {
+        val lists = FlakyListRepository()
+        val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
+        lists.addRecordingItem(list.id, "Молоко", "r-1", 0)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
+        vm.load("r-1")
+        advanceUntilIdle()
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+
+        lists.failLists = true
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(RecordDetailViewModel.UiError.LOAD_FAILED, vm.state.value.error)
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertEquals(1, vm.state.value.itemsByList[list.id]!!.size)
+    }
+
+    @Test
+    fun `сбой load до первых данных даёт LOAD_FAILED и пустые списки`() = runTest {
         val lists = FlakyListRepository()
         val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
         lists.addRecordingItem(list.id, "Молоко", "r-1", 0)
@@ -178,6 +197,25 @@ class RecordDetailViewModelTest {
 
         assertNull(vm.state.value.error)
         assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertTrue(vm.state.value.reminders.isEmpty())
+    }
+
+    @Test
+    fun `сбой перечитывания при toggleItem сохраняет прежние данные и ставит LOAD_FAILED`() = runTest {
+        val lists = FlakyListRepository()
+        val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
+        val item = lists.addRecordingItem(list.id, "Молоко", "r-1", 0)!!
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
+        vm.load("r-1")
+        advanceUntilIdle()
+
+        lists.failItemsOf = true
+        vm.toggleItem(item.id)
+        advanceUntilIdle()
+
+        assertEquals(RecordDetailViewModel.UiError.LOAD_FAILED, vm.state.value.error)
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertEquals(listOf(item.id), vm.state.value.itemsByList[list.id]!!.map { it.id })
         assertTrue(vm.state.value.reminders.isEmpty())
     }
 

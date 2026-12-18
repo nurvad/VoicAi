@@ -1041,6 +1041,32 @@ class ProposalViewModelTest {
     }
 
     @Test
+    fun `откат suggestMissing при сбое add не удаляет предсуществующий Proposal`() = runTest {
+        val inbox = InMemoryInboxRepository()
+        inbox.add(recording("r-1", "Купить молоко, хлеб"))
+        inbox.add(recording("r-2", "Позвонить маме"))
+        val proposals = FailingSecondAddProposalRepository()
+        val existing = proposal("pre-0", "r-other", status = ProposalStatus.REJECTED)
+        proposals.add(existing)
+        proposals.failOnAddId = "p-1"
+        val vm = ProposalViewModel(
+            proposals,
+            FakeListRepository(),
+            inbox,
+            RuleProposalGenerator(now = { 10L }, newId = { "p-${counter++}" }),
+            this
+        )
+        advanceUntilIdle()
+
+        vm.suggestMissing()
+        advanceUntilIdle()
+
+        assertEquals(ProposalViewModel.UiError.SAVE_FAILED, vm.state.value.error)
+        assertEquals(listOf(existing), proposals.all())
+        assertEquals(existing, proposals.getById("pre-0"))
+    }
+
+    @Test
     fun `пустой инбокс в suggestMissing не даёт ошибок и предложений`() = runTest {
         val inbox = InMemoryInboxRepository()
         val proposals = InMemoryProposalRepository()

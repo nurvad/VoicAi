@@ -15,6 +15,10 @@ import com.voiceplan.app.domain.ThoughtType
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -164,6 +168,18 @@ class ReminderAutoSchedulerTest {
     }
 
     @Test
+    fun `сбой schedule при отменённой корутине всё равно удаляет напоминание`() = runTest {
+        val repo = SlowDeleteRepository()
+        val auto = scheduler(repo, ThrowingScheduler())
+        val job = launch { auto.onRecorded(recording("r-1", "купить молоко завтра в 10")) }
+        runCurrent()
+        job.cancel()
+        advanceUntilIdle()
+        assertTrue(repo.deleteCompleted)
+        assertTrue(repo.all().isEmpty())
+    }
+
+    @Test
     fun `инжектированные now и zone используются`() = runTest {
         val repo = InMemoryReminderRepository()
         val alarm = InMemoryAlarmScheduler()
@@ -237,4 +253,19 @@ private class CancellingScheduler : AlarmScheduler {
     override fun schedule(reminder: Reminder) = throw CancellationException("schedule cancelled")
     override fun cancel(id: String) = Unit
     override fun reschedule(reminder: Reminder) = throw CancellationException("reschedule cancelled")
+}
+
+private class SlowDeleteRepository : ReminderRepository {
+    private val delegate = InMemoryReminderRepository()
+    var deleteCompleted = false
+
+    override suspend fun add(reminder: Reminder) = delegate.add(reminder)
+    override suspend fun update(reminder: Reminder) = delegate.update(reminder)
+    override suspend fun delete(id: String) {
+        delay(50)
+        delegate.delete(id)
+        deleteCompleted = true
+    }
+    override suspend fun all(): List<Reminder> = delegate.all()
+    override suspend fun getById(id: String): Reminder? = delegate.getById(id)
 }
