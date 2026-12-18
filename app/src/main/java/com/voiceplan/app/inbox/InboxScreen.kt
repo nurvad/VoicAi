@@ -1,5 +1,7 @@
 package com.voiceplan.app.inbox
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -21,11 +25,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.TimeZone
+import kotlin.math.abs
 import com.voiceplan.app.R
 import com.voiceplan.app.domain.ConfirmBlockReason
 import com.voiceplan.app.domain.DeleteBlockReason
@@ -144,9 +150,43 @@ fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel
                 Text(stringResource(R.string.inbox_batch_run))
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val filters = listOf(
+                InboxFilter.ALL to R.string.inbox_filter_all,
+                InboxFilter.TASK to R.string.inbox_filter_task,
+                InboxFilter.IDEA to R.string.inbox_filter_idea,
+                InboxFilter.FACT to R.string.inbox_filter_fact,
+                InboxFilter.LIST to R.string.inbox_filter_list
+            )
+            filters.forEach { (filter, labelRes) ->
+                FilterChip(
+                    selected = state.filter == filter,
+                    onClick = { viewModel.setFilter(filter) },
+                    label = { Text(stringResource(labelRes)) }
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.inbox_label_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
         if (state.records.isEmpty()) {
             Text(
                 text = stringResource(R.string.inbox_empty),
+                modifier = Modifier.padding(top = 16.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        } else if (state.visibleRecords.isEmpty()) {
+            Text(
+                text = stringResource(R.string.inbox_filter_empty),
                 modifier = Modifier.padding(top = 16.dp),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -156,7 +196,7 @@ fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel
                     .padding(top = 16.dp)
                     .weight(1f)
             ) {
-                items(state.records, key = { it.id }) { record ->
+                items(state.visibleRecords, key = { it.id }) { record ->
                     RecordingCard(
                         record = record,
                         proposals = proposalState.proposals.filter { it.recordingId == record.id },
@@ -166,7 +206,8 @@ fun InboxScreen(viewModel: InboxViewModel, proposalsViewModel: ProposalViewModel
                         onReject = proposalsViewModel::reject,
                         onRevert = proposalsViewModel::revert,
                         onConfirmClick = viewModel::requestConfirm,
-                        onDeleteClick = viewModel::requestConfirm
+                        onDeleteClick = viewModel::requestConfirm,
+                        onCycleLabel = viewModel::cycleLabel
                     )
                 }
             }
@@ -302,7 +343,8 @@ private fun RecordingCard(
     onReject: (String) -> Unit,
     onRevert: (String) -> Unit,
     onConfirmClick: (String) -> Unit,
-    onDeleteClick: (String) -> Unit
+    onDeleteClick: (String) -> Unit,
+    onCycleLabel: (String, Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -321,7 +363,24 @@ private fun RecordingCard(
                 Text(
                     text = "${labelTitle(record.label.type)}, ${record.label.confidence}%",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.pointerInput(record.id) {
+                        var total = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = {
+                                if (abs(total) >= 24.dp.toPx()) {
+                                    onCycleLabel(record.id, total > 0f)
+                                }
+                                total = 0f
+                            },
+                            onDragCancel = { total = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                total += dragAmount
+                            }
+                        )
+                    }
                 )
                 Text(
                     text = formatRecordTime(

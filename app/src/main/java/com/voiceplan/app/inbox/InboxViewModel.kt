@@ -32,8 +32,12 @@ class InboxViewModel(
         val records: List<Recording> = emptyList(),
         val error: UiError? = null,
         val selectedConfirmId: String? = null,
-        val selectedOpenLinks: Int = 0
-    )
+        val selectedOpenLinks: Int = 0,
+        val filter: InboxFilter = InboxFilter.ALL
+    ) {
+        val visibleRecords: List<Recording>
+            get() = filterRecords(records, filter)
+    }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
@@ -53,6 +57,55 @@ class InboxViewModel(
 
     fun retry() {
         load()
+    }
+
+    fun setFilter(filter: InboxFilter) {
+        _state.update { it.copy(filter = filter) }
+    }
+
+    /*
+     * Ручная смена типа метки свайпом по чипу: меняется только label.type
+     * по кругу ThoughtType.entries; confidence и source не пересчитываются,
+     * LabelSource не вводится, текст/confirmed/retention не трогаются.
+     * Серия свайпов берёт актуальную метку через getById.
+     */
+    fun cycleLabel(recordId: String, forward: Boolean) {
+        scope.launch {
+            val recording = try {
+                repository.getById(recordId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                reloadRecords()
+                return@launch
+            }
+            if (recording == null) {
+                reloadRecords()
+                return@launch
+            }
+            val newLabel = recording.label.copy(
+                type = nextThoughtType(recording.label.type, forward)
+            )
+            try {
+                repository.updateLabel(recordId, newLabel)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = UiError.ACTION_FAILED) }
+                reloadRecords()
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    records = it.records.map { r ->
+                        if (r.id == recordId) r.copy(label = newLabel) else r
+                    },
+                    error = null
+                )
+            }
+            reloadRecords()
+        }
     }
 
     private fun load() {

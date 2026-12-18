@@ -579,6 +579,206 @@ class InboxViewModelTest {
         assertEquals(1, viewModel.state.value.records.size)
         assertNull(viewModel.state.value.error)
     }
+
+    @Test
+    fun `setFilter меняет filter и visibleRecords`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        viewModel.onInputChange("Идея: приложение для учёта воды")
+        viewModel.capture()
+        advanceUntilIdle()
+
+        viewModel.setFilter(InboxFilter.TASK)
+        advanceUntilIdle()
+
+        assertEquals(InboxFilter.TASK, viewModel.state.value.filter)
+        assertEquals(1, viewModel.state.value.visibleRecords.size)
+        assertEquals(ThoughtType.TASK, viewModel.state.value.visibleRecords.single().label.type)
+        assertEquals(2, viewModel.state.value.records.size)
+
+        viewModel.setFilter(InboxFilter.ALL)
+        assertEquals(2, viewModel.state.value.visibleRecords.size)
+    }
+
+    @Test
+    fun `фильтр сохраняется после capture confirm delete и retry`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+        viewModel.setFilter(InboxFilter.TASK)
+
+        viewModel.onInputChange("Купить молоко, хлеб")
+        viewModel.capture()
+        advanceUntilIdle()
+        assertEquals(InboxFilter.TASK, viewModel.state.value.filter)
+        assertEquals(1, viewModel.state.value.visibleRecords.size)
+        assertEquals(id, viewModel.state.value.visibleRecords.single().id)
+
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        viewModel.confirm(id)
+        advanceUntilIdle()
+        assertEquals(InboxFilter.TASK, viewModel.state.value.filter)
+        assertEquals(1, viewModel.state.value.visibleRecords.size)
+
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(InboxFilter.TASK, viewModel.state.value.filter)
+        assertEquals(1, viewModel.state.value.visibleRecords.size)
+
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        viewModel.delete(id)
+        advanceUntilIdle()
+        assertEquals(InboxFilter.TASK, viewModel.state.value.filter)
+        assertTrue(viewModel.state.value.visibleRecords.isEmpty())
+        assertEquals(1, viewModel.state.value.records.size)
+    }
+
+    @Test
+    fun `cycleLabel вперёд меняет только тип метки и персистится`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val before = viewModel.state.value.records.single()
+        val originalLabel = before.label
+
+        viewModel.cycleLabel(before.id, forward = true)
+        advanceUntilIdle()
+
+        val after = repository.getById(before.id)!!
+        assertEquals(ThoughtType.IDEA, after.label.type)
+        assertEquals(originalLabel.confidence, after.label.confidence)
+        assertEquals(originalLabel.source, after.label.source)
+        assertEquals(before.text, after.text)
+        assertEquals(before.confirmed, after.confirmed)
+        assertEquals(before.retention, after.retention)
+        assertEquals(ThoughtType.IDEA, viewModel.state.value.records.single().label.type)
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `cycleLabel назад меняет тип метки`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val before = viewModel.state.value.records.single()
+        assertEquals(ThoughtType.TASK, before.label.type)
+
+        viewModel.cycleLabel(before.id, forward = false)
+        advanceUntilIdle()
+
+        val after = repository.getById(before.id)!!
+        assertEquals(ThoughtType.LIST, after.label.type)
+        assertEquals(ThoughtType.LIST, viewModel.state.value.records.single().label.type)
+    }
+
+    @Test
+    fun `серия из четырёх свайпов возвращает исходный тип`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+
+        repeat(4) {
+            viewModel.cycleLabel(id, forward = true)
+            advanceUntilIdle()
+        }
+
+        assertEquals(ThoughtType.TASK, repository.getById(id)!!.label.type)
+    }
+
+    @Test
+    fun `cycleLabel у подтверждённой записи разрешён и не снимает confirmed и RETAINED`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+        viewModel.requestConfirm(id)
+        advanceUntilIdle()
+        viewModel.confirm(id)
+        advanceUntilIdle()
+
+        viewModel.cycleLabel(id, forward = true)
+        advanceUntilIdle()
+
+        val after = repository.getById(id)!!
+        assertEquals(ThoughtType.IDEA, after.label.type)
+        assertTrue(after.confirmed)
+        assertEquals(Retention.RETAINED, after.retention)
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `сбой updateLabel даёт ACTION_FAILED и метку не меняет`() = runTest {
+        val repository = FailingUpdateLabelRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val before = viewModel.state.value.records.single()
+
+        viewModel.cycleLabel(before.id, forward = true)
+        advanceUntilIdle()
+
+        assertEquals(InboxViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertEquals(ThoughtType.TASK, repository.getById(before.id)!!.label.type)
+        assertEquals(ThoughtType.TASK, viewModel.state.value.records.single().label.type)
+    }
+
+    @Test
+    fun `cycleLabel отсутствующей записи без ошибки и без изменений`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+
+        viewModel.cycleLabel("нет-такой", forward = true)
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.error)
+        assertTrue(viewModel.state.value.records.isEmpty())
+    }
+
+    @Test
+    fun `cycleLabel на несовпадающий тип убирает запись из visibleRecords`() = runTest {
+        val repository = InMemoryInboxRepository()
+        val viewModel = InboxViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.onInputChange("Позвонить маме")
+        viewModel.capture()
+        advanceUntilIdle()
+        val id = viewModel.state.value.records.single().id
+        viewModel.setFilter(InboxFilter.TASK)
+        assertEquals(1, viewModel.state.value.visibleRecords.size)
+
+        viewModel.cycleLabel(id, forward = true)
+        advanceUntilIdle()
+
+        assertEquals(ThoughtType.IDEA, viewModel.state.value.records.single().label.type)
+        assertTrue(viewModel.state.value.visibleRecords.isEmpty())
+        assertEquals(1, viewModel.state.value.records.size)
+    }
 }
 
 private class FakeLinkCounter(private val links: Int) : RecordingLinkCounter {
@@ -673,5 +873,21 @@ private class FailingReloadAfterDeleteRepository : InboxRepository {
     override suspend fun delete(id: String) {
         items.removeAll { it.id == id }
         failReload = true
+    }
+}
+
+private class FailingUpdateLabelRepository : InboxRepository {
+    private val delegate = InMemoryInboxRepository()
+    var failUpdateLabel = true
+
+    override suspend fun add(recording: Recording) = delegate.add(recording)
+    override suspend fun all(): List<Recording> = delegate.all()
+    override suspend fun getById(id: String): Recording? = delegate.getById(id)
+    override suspend fun confirm(id: String) = delegate.confirm(id)
+    override suspend fun delete(id: String) = delegate.delete(id)
+
+    override suspend fun updateLabel(id: String, label: LabelProposal) {
+        if (failUpdateLabel) throw IllegalStateException("updateLabel failed")
+        delegate.updateLabel(id, label)
     }
 }

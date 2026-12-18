@@ -1,5 +1,6 @@
 package com.voiceplan.app.data
 
+import com.voiceplan.app.domain.LabelProposal
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.Retention
 
@@ -9,6 +10,9 @@ interface InboxRepository {
     suspend fun getById(id: String): Recording?
     suspend fun confirm(id: String)
     suspend fun delete(id: String)
+    suspend fun updateLabel(id: String, label: LabelProposal) {
+        throw UnsupportedOperationException()
+    }
 }
 
 class InMemoryInboxRepository : InboxRepository {
@@ -31,5 +35,10 @@ class InMemoryInboxRepository : InboxRepository {
 
     override suspend fun delete(id: String) {
         items.removeAll { it.id == id }
+    }
+
+    override suspend fun updateLabel(id: String, label: LabelProposal) {
+        val index = items.indexOfFirst { it.id == id }
+        if (index != -1) items[index] = items[index].copy(label = label)
     }
 }

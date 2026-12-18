@@ -117,6 +117,13 @@
         <item quantity="other">%d предложений</item>
     </plurals>
     <string name="inbox_waiting_analysis">ждёт разбора</string>
+    <string name="inbox_filter_all">Все</string>
+    <string name="inbox_filter_task">Задачи</string>
+    <string name="inbox_filter_idea">Идеи</string>
+    <string name="inbox_filter_fact">Факты</string>
+    <string name="inbox_filter_list">Списки</string>
+    <string name="inbox_filter_empty">Нет записей с этой меткой.</string>
+    <string name="inbox_label_hint">свайп по метке — сменить тип</string>
     <string name="proposal_signature">предложение · правила v1</string>
     <string name="proposal_accept">Принять</string>
     <string name="proposal_reject">Отклонить</string>

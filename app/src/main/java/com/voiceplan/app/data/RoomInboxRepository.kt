@@ -3,6 +3,7 @@ package com.voiceplan.app.data
 import com.voiceplan.app.data.local.InboxDao
 import com.voiceplan.app.data.local.toDomain
 import com.voiceplan.app.data.local.toEntity
+import com.voiceplan.app.domain.LabelProposal
 import com.voiceplan.app.domain.Recording
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,12 @@ class RoomInboxRepository(
     override suspend fun delete(id: String) {
         withContext(ioDispatcher) {
             dao.deleteById(id)
+        }
+    }
+
+    override suspend fun updateLabel(id: String, label: LabelProposal) {
+        withContext(ioDispatcher) {
+            dao.updateLabel(id, label.type.name, label.confidence, label.source.name)
         }
     }
 }

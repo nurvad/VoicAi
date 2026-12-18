@@ -21,4 +21,7 @@ interface InboxDao {
 
     @Query("DELETE FROM recordings WHERE id = :id")
     fun deleteById(id: String)
+
+    @Query("UPDATE recordings SET type = :type, confidence = :confidence, source = :source WHERE id = :id")
+    fun updateLabel(id: String, type: String, confidence: Int, source: String)
 }
