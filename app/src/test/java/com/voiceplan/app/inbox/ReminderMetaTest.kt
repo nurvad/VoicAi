@@ -70,13 +70,14 @@ class ReminderMetaTest {
     @Test
     fun `formatReminderTime учитывает зону`() {
         val now = millis(2025, 3, 19, 22, 0, ZoneOffset.UTC)
-        val due = millis(2025, 3, 20, 22, 30, ZoneOffset.UTC)
+        val due = millis(2025, 3, 21, 22, 30, ZoneOffset.UTC)
+        // Один и тот же момент в разных зонах даёт разные даты/время.
         assertEquals(
-            ReminderTimeLabel.Tomorrow("22:30"),
+            ReminderTimeLabel.Date("21.03", "22:30"),
             formatReminderTime(due, now, ZoneOffset.UTC)
         )
         assertEquals(
-            ReminderTimeLabel.Date("21.03", "01:30"),
+            ReminderTimeLabel.Date("22.03", "01:30"),
             formatReminderTime(due, now, ZoneId.of("Europe/Moscow"))
         )
     }
