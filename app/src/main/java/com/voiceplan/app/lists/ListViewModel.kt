@@ -42,6 +42,12 @@ class ListViewModel(
         val totalCount: Int get() = items.size
     }
 
+    /*
+     * Состояние «Списков». Счётчики успеха и pending-тексты аддитивных действий
+     * хранятся по карточкам: addItem — ключ listId, addSubItem — ключ parentItemId.
+     * Успех или ожидание в одной карточке не сбрасывает черновик другой;
+     * load()/reload()/refresh() эти поля не сбрасывают (copy).
+     */
     data class UiState(
         val tab: Tab = Tab.GROCERIES,
         val lists: List<VoicePlanList> = emptyList(),
@@ -49,8 +55,10 @@ class ListViewModel(
         val collapsedItemIds: Set<String> = emptySet(),
         val error: UiError? = null,
         val recordingsById: Map<String, Recording> = emptyMap(),
-        val addItemSuccessCount: Int = 0,
-        val addSubItemSuccessCount: Int = 0
+        val addItemSuccessCounts: Map<String, Int> = emptyMap(),
+        val addSubItemSuccessCounts: Map<String, Int> = emptyMap(),
+        val pendingAddItemTexts: Map<String, String> = emptyMap(),
+        val pendingAddSubItemTexts: Map<String, String> = emptyMap()
     ) {
         val taskLists: List<VoicePlanList>
             get() = lists.filter { it.kind == ListKind.TASKS }
@@ -100,10 +108,11 @@ class ListViewModel(
 
     /*
      * Перечитать списки/пункты/записи при входе на вкладку (напр. после действий
-     * на других экранах). Вкладка tab, collapsedItemIds и счётчики успеха не
-     * сбрасываются; ошибки как в load() (успех снимает LOAD_FAILED, сбой даёт
-     * LOAD_FAILED; CancellationException пробрасывается). При первом входе
-     * получится двойное чтение: init { load() } + LaunchedEffect(Unit) refresh().
+     * на других экранах). Вкладка tab, collapsedItemIds, счётчики успеха и
+     * pending-тексты не сбрасываются; ошибки как в load() (успех снимает
+     * LOAD_FAILED, сбой даёт LOAD_FAILED; CancellationException пробрасывается).
+     * При первом входе получится двойное чтение:
+     * init { load() } + LaunchedEffect(Unit) refresh().
      */
     fun refresh() {
         load()
@@ -122,10 +131,26 @@ class ListViewModel(
     fun addItem(listId: String, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        if (_state.value.pendingAddItemTexts[listId] == trimmed) return
         runAction(
             action = { repository.addItem(listId, trimmed) },
+            onStart = {
+                it.copy(pendingAddItemTexts = it.pendingAddItemTexts + (listId to trimmed))
+            },
             onSuccess = {
-                _state.update { it.copy(addItemSuccessCount = it.addItemSuccessCount + 1) }
+                _state.update {
+                    it.copy(
+                        addItemSuccessCounts = it.addItemSuccessCounts +
+                            (listId to ((it.addItemSuccessCounts[listId] ?: 0) + 1))
+                    )
+                }
+            },
+            onFinally = {
+                if (it.pendingAddItemTexts[listId] == trimmed) {
+                    it.copy(pendingAddItemTexts = it.pendingAddItemTexts - listId)
+                } else {
+                    it
+                }
             }
         )
     }
@@ -133,11 +158,28 @@ class ListViewModel(
     fun addSubItem(parentItemId: String, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        if (_state.value.pendingAddSubItemTexts[parentItemId] == trimmed) return
         runAction(
             action = { repository.addSubItem(parentItemId, trimmed) },
+            onStart = {
+                it.copy(
+                    pendingAddSubItemTexts =
+                        it.pendingAddSubItemTexts + (parentItemId to trimmed)
+                )
+            },
             onSuccess = {
                 _state.update {
-                    it.copy(addSubItemSuccessCount = it.addSubItemSuccessCount + 1)
+                    it.copy(
+                        addSubItemSuccessCounts = it.addSubItemSuccessCounts +
+                            (parentItemId to ((it.addSubItemSuccessCounts[parentItemId] ?: 0) + 1))
+                    )
+                }
+            },
+            onFinally = {
+                if (it.pendingAddSubItemTexts[parentItemId] == trimmed) {
+                    it.copy(pendingAddSubItemTexts = it.pendingAddSubItemTexts - parentItemId)
+                } else {
+                    it
                 }
             }
         )
@@ -149,22 +191,32 @@ class ListViewModel(
 
     private fun runAction(
         action: suspend () -> Unit,
-        onSuccess: () -> Unit = {}
+        onStart: (UiState) -> UiState = { it },
+        onSuccess: () -> Unit = {},
+        onFinally: (UiState) -> UiState = { it }
     ) {
-        _state.update { if (it.error == UiError.ACTION_FAILED) it.copy(error = null) else it }
+        _state.update { state ->
+            val cleared =
+                if (state.error == UiError.ACTION_FAILED) state.copy(error = null) else state
+            onStart(cleared)
+        }
         scope.launch {
             try {
-                action()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update {
-                    if (it.error != UiError.LOAD_FAILED) it.copy(error = UiError.ACTION_FAILED) else it
+                try {
+                    action()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.update {
+                        if (it.error != UiError.LOAD_FAILED) it.copy(error = UiError.ACTION_FAILED) else it
+                    }
+                    return@launch
                 }
-                return@launch
+                onSuccess()
+                reload()
+            } finally {
+                _state.update(onFinally)
             }
-            onSuccess()
-            reload()
         }
     }
 

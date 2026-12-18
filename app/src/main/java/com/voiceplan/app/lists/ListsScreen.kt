@@ -127,7 +127,8 @@ fun ListsScreen(viewModel: ListViewModel, onOpenRecording: (String) -> Unit = {}
                             lists = state.groceryLists,
                             recordingsById = state.recordingsById,
                             collapsedItemIds = state.collapsedItemIds,
-                            addItemSuccessCount = state.addItemSuccessCount,
+                            addItemSuccessCounts = state.addItemSuccessCounts,
+                            pendingAddItemTexts = state.pendingAddItemTexts,
                             onToggle = viewModel::toggleItem,
                             onToggleCollapse = viewModel::toggleCollapse,
                             onAddItem = viewModel::addItem,
@@ -138,8 +139,10 @@ fun ListsScreen(viewModel: ListViewModel, onOpenRecording: (String) -> Unit = {}
                             itemsByList = state.itemsByList,
                             recordingsById = state.recordingsById,
                             collapsedItemIds = state.collapsedItemIds,
-                            addItemSuccessCount = state.addItemSuccessCount,
-                            addSubItemSuccessCount = state.addSubItemSuccessCount,
+                            addItemSuccessCounts = state.addItemSuccessCounts,
+                            pendingAddItemTexts = state.pendingAddItemTexts,
+                            addSubItemSuccessCounts = state.addSubItemSuccessCounts,
+                            pendingAddSubItemTexts = state.pendingAddSubItemTexts,
                             onToggleItem = viewModel::toggleItem,
                             onToggleCollapse = viewModel::toggleCollapse,
                             onAddItem = viewModel::addItem,
@@ -170,7 +173,8 @@ private fun GroceriesTab(
     lists: List<VoicePlanList>,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
-    addItemSuccessCount: Int,
+    addItemSuccessCounts: Map<String, Int>,
+    pendingAddItemTexts: Map<String, String>,
     onToggle: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String, String) -> Unit,
@@ -191,7 +195,8 @@ private fun GroceriesTab(
                     list = list,
                     recordingsById = recordingsById,
                     collapsedItemIds = collapsedItemIds,
-                    addItemSuccessCount = addItemSuccessCount,
+                    addItemSuccessCounts = addItemSuccessCounts,
+                    pendingAddItemTexts = pendingAddItemTexts,
                     onToggle = onToggle,
                     onToggleCollapse = onToggleCollapse,
                     onAddItem = { text -> onAddItem(group.listId, text) },
@@ -243,18 +248,20 @@ private fun GroceryGroupCard(
     list: VoicePlanList,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
-    addItemSuccessCount: Int,
+    addItemSuccessCounts: Map<String, Int>,
+    pendingAddItemTexts: Map<String, String>,
     onToggle: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String) -> Unit,
     onOpenRecording: (String) -> Unit
 ) {
     var input by rememberSaveable(group.listId) { mutableStateOf("") }
-    var lastAddCount by rememberSaveable(group.listId) { mutableStateOf(addItemSuccessCount) }
-    LaunchedEffect(addItemSuccessCount) {
-        if (addItemSuccessCount != lastAddCount) {
+    val addCount = addItemSuccessCounts[group.listId] ?: 0
+    var lastAddCount by rememberSaveable(group.listId) { mutableStateOf(addCount) }
+    LaunchedEffect(addCount) {
+        if (addCount != lastAddCount) {
             input = ""
-            lastAddCount = addItemSuccessCount
+            lastAddCount = addCount
         }
     }
     val progress = progressFor(group.items, topLevelOnly = false)
@@ -390,6 +397,7 @@ private fun GroceryGroupCard(
                             onAddItem(text)
                         }
                     },
+                    enabled = pendingAddItemTexts[group.listId] == null,
                     modifier = Modifier.padding(start = 8.dp)
                 ) {
                     Text(stringResource(R.string.lists_add_item))
@@ -462,8 +470,10 @@ private fun TasksTab(
     itemsByList: Map<String, List<ListItem>>,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
-    addItemSuccessCount: Int,
-    addSubItemSuccessCount: Int,
+    addItemSuccessCounts: Map<String, Int>,
+    pendingAddItemTexts: Map<String, String>,
+    addSubItemSuccessCounts: Map<String, Int>,
+    pendingAddSubItemTexts: Map<String, String>,
     onToggleItem: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String, String) -> Unit,
@@ -476,8 +486,10 @@ private fun TasksTab(
                 items = itemsByList[list.id].orEmpty(),
                 recordingsById = recordingsById,
                 collapsedItemIds = collapsedItemIds,
-                addItemSuccessCount = addItemSuccessCount,
-                addSubItemSuccessCount = addSubItemSuccessCount,
+                addItemSuccessCounts = addItemSuccessCounts,
+                pendingAddItemTexts = pendingAddItemTexts,
+                addSubItemSuccessCounts = addSubItemSuccessCounts,
+                pendingAddSubItemTexts = pendingAddSubItemTexts,
                 onToggleItem = onToggleItem,
                 onToggleCollapse = onToggleCollapse,
                 onAddItem = { text -> onAddItem(list.id, text) },
@@ -493,29 +505,25 @@ private fun TaskListCard(
     items: List<ListItem>,
     recordingsById: Map<String, Recording>,
     collapsedItemIds: Set<String>,
-    addItemSuccessCount: Int,
-    addSubItemSuccessCount: Int,
+    addItemSuccessCounts: Map<String, Int>,
+    pendingAddItemTexts: Map<String, String>,
+    addSubItemSuccessCounts: Map<String, Int>,
+    pendingAddSubItemTexts: Map<String, String>,
     onToggleItem: (String) -> Unit,
     onToggleCollapse: (String) -> Unit,
     onAddItem: (String) -> Unit,
     onAddSubItem: (String, String) -> Unit
 ) {
     var input by rememberSaveable(list.id) { mutableStateOf("") }
-    var lastAddCount by rememberSaveable(list.id) { mutableStateOf(addItemSuccessCount) }
-    LaunchedEffect(addItemSuccessCount) {
-        if (addItemSuccessCount != lastAddCount) {
+    val addCount = addItemSuccessCounts[list.id] ?: 0
+    var lastAddCount by rememberSaveable(list.id) { mutableStateOf(addCount) }
+    LaunchedEffect(addCount) {
+        if (addCount != lastAddCount) {
             input = ""
-            lastAddCount = addItemSuccessCount
+            lastAddCount = addCount
         }
     }
     var subItemParentId by remember { mutableStateOf<String?>(null) }
-    var lastSubItemCount by remember { mutableStateOf(addSubItemSuccessCount) }
-    LaunchedEffect(addSubItemSuccessCount) {
-        if (addSubItemSuccessCount != lastSubItemCount) {
-            subItemParentId = null
-            lastSubItemCount = addSubItemSuccessCount
-        }
-    }
     val topLevel = items.filter { it.parentId == null }
     val progress = progressFor(items, topLevelOnly = true)
     Card(
@@ -628,6 +636,7 @@ private fun TaskListCard(
                             onAddItem(input)
                         }
                     },
+                    enabled = pendingAddItemTexts[list.id] == null,
                     modifier = Modifier.padding(start = 8.dp)
                 ) {
                     Text(stringResource(R.string.lists_add_item))
@@ -637,10 +646,19 @@ private fun TaskListCard(
     }
     val parentId = subItemParentId
     if (parentId != null) {
+        val subCount = addSubItemSuccessCounts[parentId] ?: 0
+        var lastSubCount by remember(parentId) { mutableStateOf(subCount) }
+        LaunchedEffect(parentId, subCount) {
+            if (subCount != lastSubCount) {
+                lastSubCount = subCount
+                subItemParentId = null
+            }
+        }
         TextInputDialog(
             title = stringResource(R.string.lists_add_subitem_title),
             placeholder = stringResource(R.string.lists_subitem_placeholder),
             confirm = stringResource(R.string.lists_add_subitem),
+            confirmEnabled = pendingAddSubItemTexts[parentId] == null,
             onDismiss = { subItemParentId = null },
             onConfirm = { text ->
                 onAddSubItem(parentId, text)
@@ -654,6 +672,7 @@ private fun TextInputDialog(
     title: String,
     placeholder: String,
     confirm: String,
+    confirmEnabled: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
@@ -671,7 +690,7 @@ private fun TextInputDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(value) },
-                enabled = value.isNotBlank()
+                enabled = value.isNotBlank() && confirmEnabled
             ) {
                 Text(confirm)
             }

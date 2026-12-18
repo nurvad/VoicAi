@@ -114,6 +114,8 @@ fun ReminderScreen(
                 if (waitingSettings) {
                     waitingSettings = false
                     viewModel.resume()
+                } else {
+                    viewModel.refresh()
                 }
             }
         }

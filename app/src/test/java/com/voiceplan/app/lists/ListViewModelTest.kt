@@ -13,6 +13,7 @@ import com.voiceplan.app.domain.ListSource
 import com.voiceplan.app.domain.Recording
 import com.voiceplan.app.domain.ThoughtType
 import com.voiceplan.app.domain.VoicePlanList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -437,12 +438,14 @@ class ListViewModelTest {
         viewModel.addItem(listId, "Пункт")
         advanceUntilIdle()
         val item = viewModel.state.value.itemsByList[listId]!!.single()
-        assertEquals(1, viewModel.state.value.addItemSuccessCount)
-        assertEquals(0, viewModel.state.value.addSubItemSuccessCount)
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listId])
+        assertTrue(viewModel.state.value.addItemSuccessCounts.keys == setOf(listId))
+        assertTrue(viewModel.state.value.addSubItemSuccessCounts.isEmpty())
 
         viewModel.addSubItem(item.id, "Подпункт")
         advanceUntilIdle()
-        assertEquals(1, viewModel.state.value.addSubItemSuccessCount)
+        assertEquals(1, viewModel.state.value.addSubItemSuccessCounts[item.id])
+        assertTrue(viewModel.state.value.addSubItemSuccessCounts.keys == setOf(item.id))
         assertEquals(2, viewModel.state.value.itemsByList[listId]!!.size)
     }
 
@@ -463,16 +466,18 @@ class ListViewModelTest {
         repository.failActions = true
         viewModel.addItem(listId, "Хлеб")
         advanceUntilIdle()
-        assertEquals(1, viewModel.state.value.addItemSuccessCount)
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listId])
         assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
         assertEquals(listsBefore, viewModel.state.value.lists)
         assertEquals(itemsBefore, viewModel.state.value.itemsByList)
+        assertTrue(viewModel.state.value.pendingAddItemTexts.isEmpty())
 
         viewModel.addSubItem(itemId, "Подпункт")
         advanceUntilIdle()
-        assertEquals(0, viewModel.state.value.addSubItemSuccessCount)
+        assertTrue(viewModel.state.value.addSubItemSuccessCounts.isEmpty())
         assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
         assertEquals(itemsBefore, viewModel.state.value.itemsByList)
+        assertTrue(viewModel.state.value.pendingAddSubItemTexts.isEmpty())
     }
 
     @Test
@@ -508,7 +513,7 @@ class ListViewModelTest {
 
         assertEquals(ListViewModel.Tab.TASKS, viewModel.state.value.tab)
         assertEquals(setOf(itemId), viewModel.state.value.collapsedItemIds)
-        assertEquals(1, viewModel.state.value.addItemSuccessCount)
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listId])
     }
 
     @Test
@@ -540,6 +545,134 @@ class ListViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `счётчики успеха изолированы по карточкам`() = runTest {
+        val repo = InMemoryListRepository()
+        val viewModel = ListViewModel(repo, this)
+        advanceUntilIdle()
+        viewModel.selectTab(ListViewModel.Tab.TASKS)
+        viewModel.createList("Дела A")
+        advanceUntilIdle()
+        viewModel.createList("Дела B")
+        advanceUntilIdle()
+        val listA = viewModel.state.value.taskLists.first { it.name == "Дела A" }
+        val listB = viewModel.state.value.taskLists.first { it.name == "Дела B" }
+
+        viewModel.addItem(listA.id, "Пункт A")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listA.id])
+        assertNull(viewModel.state.value.addItemSuccessCounts[listB.id])
+
+        viewModel.addItem(listB.id, "Пункт B")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listA.id])
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listB.id])
+
+        val itemA = viewModel.state.value.itemsByList[listA.id]!!.single()
+        viewModel.addSubItem(itemA.id, "Подпункт A")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.addSubItemSuccessCounts[itemA.id])
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listA.id])
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listB.id])
+        assertTrue(viewModel.state.value.addSubItemSuccessCounts.keys == setOf(itemA.id))
+    }
+
+    @Test
+    fun `двойной тап addItem игнорируется пока запрос в полёте`() = runTest {
+        val repository = DelayedListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+
+        viewModel.addItem(listId, "Молоко")
+        viewModel.addItem(listId, "Молоко")
+        assertEquals("Молоко", viewModel.state.value.pendingAddItemTexts[listId])
+        advanceUntilIdle()
+
+        assertEquals(1, repository.addItemCalls)
+        assertEquals(
+            listOf("Молоко"),
+            viewModel.state.value.itemsByList[listId]!!.map { it.text }
+        )
+        assertEquals(1, viewModel.state.value.addItemSuccessCounts[listId])
+        assertTrue(viewModel.state.value.pendingAddItemTexts.isEmpty())
+
+        viewModel.addItem(listId, "Хлеб")
+        advanceUntilIdle()
+        assertEquals(2, repository.addItemCalls)
+        assertEquals(2, viewModel.state.value.itemsByList[listId]!!.size)
+        assertEquals(2, viewModel.state.value.addItemSuccessCounts[listId])
+    }
+
+    @Test
+    fun `сбой addItem снимает pending и не инкрементит счётчик по listId`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.createList("Продукты")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+        repository.failActions = true
+
+        viewModel.addItem(listId, "Молоко")
+        advanceUntilIdle()
+
+        assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertTrue(viewModel.state.value.pendingAddItemTexts.isEmpty())
+        assertNull(viewModel.state.value.addItemSuccessCounts[listId])
+        assertTrue(viewModel.state.value.itemsByList[listId].orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `двойной тап addSubItem игнорируется пока запрос в полёте`() = runTest {
+        val repository = DelayedListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.selectTab(ListViewModel.Tab.TASKS)
+        viewModel.createList("Дела")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+        viewModel.addItem(listId, "Пункт")
+        advanceUntilIdle()
+        val itemId = viewModel.state.value.itemsByList[listId]!!.single().id
+
+        viewModel.addSubItem(itemId, "Подпункт")
+        viewModel.addSubItem(itemId, "Подпункт")
+        assertEquals("Подпункт", viewModel.state.value.pendingAddSubItemTexts[itemId])
+        advanceUntilIdle()
+
+        assertEquals(1, repository.addSubItemCalls)
+        val items = viewModel.state.value.itemsByList[listId]!!
+        assertEquals(1, items.count { it.parentId == itemId })
+        assertEquals(1, viewModel.state.value.addSubItemSuccessCounts[itemId])
+        assertTrue(viewModel.state.value.pendingAddSubItemTexts.isEmpty())
+    }
+
+    @Test
+    fun `сбой addSubItem снимает pending и не инкрементит счётчик по parentItemId`() = runTest {
+        val repository = FlakyListRepository()
+        val viewModel = ListViewModel(repository, this)
+        advanceUntilIdle()
+        viewModel.selectTab(ListViewModel.Tab.TASKS)
+        viewModel.createList("Дела")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+        viewModel.addItem(listId, "Пункт")
+        advanceUntilIdle()
+        val itemId = viewModel.state.value.itemsByList[listId]!!.single().id
+
+        repository.failActions = true
+        viewModel.addSubItem(itemId, "Подпункт")
+        advanceUntilIdle()
+
+        assertEquals(ListViewModel.UiError.ACTION_FAILED, viewModel.state.value.error)
+        assertTrue(viewModel.state.value.pendingAddSubItemTexts.isEmpty())
+        assertNull(viewModel.state.value.addSubItemSuccessCounts[itemId])
+        assertEquals(1, viewModel.state.value.itemsByList[listId]!!.size)
     }
 
     private fun recording(id: String, confirmed: Boolean = false) = Recording(
@@ -692,4 +825,34 @@ private class FlakyListRepository(
         if (failActions) throw IllegalStateException("action down")
         delegate.updateItemPosition(itemId, position)
     }
+}
+
+private class DelayedListRepository(
+    private val delegate: InMemoryListRepository = InMemoryListRepository()
+) : ListRepository {
+    var addItemCalls = 0
+    var addSubItemCalls = 0
+
+    override suspend fun addList(name: String, kind: ListKind): VoicePlanList =
+        delegate.addList(name, kind)
+
+    override suspend fun addItem(listId: String, text: String): ListItem? {
+        addItemCalls++
+        delay(50)
+        return delegate.addItem(listId, text)
+    }
+
+    override suspend fun addSubItem(parentItemId: String, text: String): ListItem? {
+        addSubItemCalls++
+        delay(50)
+        return delegate.addSubItem(parentItemId, text)
+    }
+
+    override suspend fun toggleItem(itemId: String) {
+        delegate.toggleItem(itemId)
+    }
+
+    override suspend fun lists(): List<VoicePlanList> = delegate.lists()
+
+    override suspend fun itemsOf(listId: String): List<ListItem> = delegate.itemsOf(listId)
 }

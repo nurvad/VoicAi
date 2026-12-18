@@ -101,6 +101,22 @@ class ReminderTextParserTest {
     }
 
     @Test
+    fun `в 10.3 и в 10,3 не считаются временем`() {
+        assertNull(parse("в 10.3"))
+        assertNull(parse("в 10,3"))
+        assertNull(parse("завтра в 10.3"))
+        assertNull(parse("завтра в 10,3"))
+        assertNull(parse("в 10.30.5"))
+        assertNull(parse("позвонить в 10.3 км"))
+    }
+
+    @Test
+    fun `метка часов без минут с точкой и без не мешает времени`() {
+        assertEquals(at(2025, 3, 20, 10, 0, moscow), parse("завтра в 10."))
+        assertEquals(at(2025, 3, 19, 18, 0, moscow), parse("в 18:00, позвонить"))
+    }
+
+    @Test
     fun `текст без времени даёт null`() {
         assertNull(parse("купить молоко"))
     }
