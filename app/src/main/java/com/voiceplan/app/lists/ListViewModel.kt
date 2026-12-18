@@ -105,7 +105,7 @@ class ListViewModel(
             Tab.GROCERIES -> ListKind.GROCERIES
             Tab.TASKS -> ListKind.TASKS
         }
-        runAction { repository.addList(trimmed, kind) }
+        runAction(action = { repository.addList(trimmed, kind) })
     }
 
     fun addItem(listId: String, text: String) {
@@ -133,7 +133,7 @@ class ListViewModel(
     }
 
     fun toggleItem(itemId: String) {
-        runAction { repository.toggleItem(itemId) }
+        runAction(action = { repository.toggleItem(itemId) })
     }
 
     private fun runAction(
