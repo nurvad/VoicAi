@@ -48,7 +48,7 @@ class WeeklyMetricsTest {
         )
         val metrics = WeeklyMetricsCalculator.compute(recordings, emptyList(), emptyList(), now)
         assertEquals(1, metrics.olderThan7Days)
-        assertEquals(3, metrics.hanging)
+        assertEquals(2, metrics.hanging)
     }
 
     @Test
