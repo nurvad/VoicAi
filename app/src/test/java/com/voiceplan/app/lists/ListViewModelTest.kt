@@ -475,6 +475,73 @@ class ListViewModelTest {
         assertEquals(itemsBefore, viewModel.state.value.itemsByList)
     }
 
+    @Test
+    fun `refresh подхватывает внешнее изменение репозитория`() = runTest {
+        val repo = InMemoryListRepository()
+        val viewModel = ListViewModel(repo, this)
+        advanceUntilIdle()
+        val external = repo.addList("Внешний", ListKind.GROCERIES)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf(external.id), viewModel.state.value.lists.map { it.id })
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `refresh не сбрасывает tab collapsedItemIds и счётчики успеха`() = runTest {
+        val repo = InMemoryListRepository()
+        val viewModel = ListViewModel(repo, this)
+        advanceUntilIdle()
+        viewModel.createList("Дела")
+        advanceUntilIdle()
+        val listId = viewModel.state.value.lists.single().id
+        viewModel.addItem(listId, "Пункт")
+        advanceUntilIdle()
+        val itemId = viewModel.state.value.itemsByList[listId]!!.single().id
+        viewModel.toggleCollapse(itemId)
+        viewModel.selectTab(ListViewModel.Tab.TASKS)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(ListViewModel.Tab.TASKS, viewModel.state.value.tab)
+        assertEquals(setOf(itemId), viewModel.state.value.collapsedItemIds)
+        assertEquals(1, viewModel.state.value.addItemSuccessCount)
+    }
+
+    @Test
+    fun `после LOAD_FAILED успешный refresh снимает ошибку`() = runTest {
+        val repo = FlakyListRepository()
+        val viewModel = ListViewModel(repo, this)
+        advanceUntilIdle()
+        repo.failLists = true
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+
+        repo.failLists = false
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.error)
+        assertTrue(viewModel.state.value.lists.isEmpty())
+    }
+
+    @Test
+    fun `сбой репозитория при refresh даёт LOAD_FAILED`() = runTest {
+        val repo = FlakyListRepository()
+        val viewModel = ListViewModel(repo, this)
+        advanceUntilIdle()
+        repo.failLists = true
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(ListViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+    }
+
     private fun recording(id: String, confirmed: Boolean = false) = Recording(
         id = id,
         text = "Текст записи",

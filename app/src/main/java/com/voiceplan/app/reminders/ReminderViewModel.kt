@@ -60,6 +60,17 @@ class ReminderViewModel(
         load()
     }
 
+    /*
+     * Перечитать список напоминаний из ReminderRepository при входе на вкладку
+     * (напр. после авто-напоминания #27-E, созданного из инбокса). Будильники не
+     * пересоздаются: ReminderResumer.resume() не вызывается. Ошибки как в load()
+     * (успех снимает LOAD_FAILED, сбой даёт LOAD_FAILED). При первом входе
+     * получится двойное чтение: init { load() } + LaunchedEffect(Unit) refresh().
+     */
+    fun refresh() {
+        load()
+    }
+
     fun resume() {
         scope.launch {
             try {

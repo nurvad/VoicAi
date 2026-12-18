@@ -49,6 +49,9 @@ import java.util.TimeZone
 @Composable
 fun ListsScreen(viewModel: ListViewModel, onOpenRecording: (String) -> Unit = {}) {
     val state by viewModel.state.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+    }
     var showNewListDialog by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier = Modifier

@@ -703,6 +703,59 @@ class ReminderViewModelTest {
         assertTrue("schedule:r1:$newDue" in log)
     }
 
+    @Test
+    fun `refresh подхватывает напоминание, добавленное в обход VM`() = runTest {
+        val repository = InMemoryReminderRepository()
+        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.reminders.isEmpty())
+
+        repository.add(reminder("auto-1", future))
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("auto-1"), viewModel.state.value.reminders.map { it.id })
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `refresh не сбрасывает createdCount и editedCount`() = runTest {
+        val fixedNow = 2_000_000_000_000L
+        val repository = InMemoryReminderRepository()
+        val scheduler = InMemoryAlarmScheduler()
+        val viewModel = ReminderViewModel(repository, this, scheduler, now = { fixedNow })
+        advanceUntilIdle()
+        viewModel.create("Напоминание", fixedNow + 3_600_000L, "UTC", ReminderMethod.ROUTINE)
+        advanceUntilIdle()
+        val created = viewModel.state.value.reminders.single()
+        viewModel.edit(created.id, "Новое", fixedNow + 7_200_000L, "UTC", ReminderMethod.CRITICAL)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.createdCount)
+        assertEquals(1, viewModel.state.value.editedCount)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.state.value.createdCount)
+        assertEquals(1, viewModel.state.value.editedCount)
+        assertEquals("Новое", viewModel.state.value.reminders.single().text)
+    }
+
+    @Test
+    fun `сбой all при refresh даёт LOAD_FAILED`() = runTest {
+        val repository = FailingReminderRepository()
+        val viewModel = ReminderViewModel(repository, this, InMemoryAlarmScheduler())
+        advanceUntilIdle()
+        assertEquals(ReminderViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(ReminderViewModel.UiError.LOAD_FAILED, viewModel.state.value.error)
+        assertTrue(viewModel.state.value.reminders.isEmpty())
+    }
+
     private fun reminder(id: String, dueAt: Long): Reminder = Reminder(
         id = id,
         recordingId = null,

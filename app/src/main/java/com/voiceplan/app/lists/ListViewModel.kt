@@ -98,6 +98,17 @@ class ListViewModel(
         load()
     }
 
+    /*
+     * Перечитать списки/пункты/записи при входе на вкладку (напр. после действий
+     * на других экранах). Вкладка tab, collapsedItemIds и счётчики успеха не
+     * сбрасываются; ошибки как в load() (успех снимает LOAD_FAILED, сбой даёт
+     * LOAD_FAILED; CancellationException пробрасывается). При первом входе
+     * получится двойное чтение: init { load() } + LaunchedEffect(Unit) refresh().
+     */
+    fun refresh() {
+        load()
+    }
+
     fun createList(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return

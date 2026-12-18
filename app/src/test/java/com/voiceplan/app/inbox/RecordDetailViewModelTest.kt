@@ -219,6 +219,55 @@ class RecordDetailViewModelTest {
         assertTrue(vm.state.value.reminders.isEmpty())
     }
 
+    @Test
+    fun `сбой itemsOf при retry сохраняет прежние данные, повторный retry восстанавливает`() = runTest {
+        val lists = FlakyListRepository()
+        val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
+        lists.addRecordingItem(list.id, "Молоко", "r-1", 0)
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
+        vm.load("r-1")
+        advanceUntilIdle()
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+
+        lists.failItemsOf = true
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(RecordDetailViewModel.UiError.LOAD_FAILED, vm.state.value.error)
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertEquals(1, vm.state.value.itemsByList[list.id]!!.size)
+
+        lists.failItemsOf = false
+        vm.retry()
+        advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertEquals(1, vm.state.value.itemsByList[list.id]!!.size)
+    }
+
+    @Test
+    fun `сбой itemsOf на первичном load даёт пустые коллекции и LOAD_FAILED, retry восстанавливает`() = runTest {
+        val lists = FlakyListRepository()
+        val list = lists.addRecordingList("Продукты", ListKind.GROCERIES, "r-1")
+        lists.addRecordingItem(list.id, "Молоко", "r-1", 0)
+        lists.failItemsOf = true
+        val vm = RecordDetailViewModel(lists, InMemoryReminderRepository(), this)
+
+        vm.load("r-1")
+        advanceUntilIdle()
+
+        assertEquals(RecordDetailViewModel.UiError.LOAD_FAILED, vm.state.value.error)
+        assertTrue(vm.state.value.lists.isEmpty())
+        assertTrue(vm.state.value.itemsByList.isEmpty())
+        assertEquals("r-1", vm.state.value.recordingId)
+
+        lists.failItemsOf = false
+        vm.retry()
+        advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertEquals(listOf(list.id), vm.state.value.lists.map { it.id })
+        assertEquals(1, vm.state.value.itemsByList[list.id]!!.size)
+    }
+
     private fun reminder(id: String, recordingId: String) = Reminder(
         id = id,
         recordingId = recordingId,
